@@ -60,37 +60,14 @@ export function createCampaignActions({
     );
   }
 
-  function updatePlayerNotes(
-    campaignId: string,
-    playerId: string,
-    notes: ResourceNotes,
-  ) {
+  function savePlayer(campaignId: string, player: Player) {
     setCampaigns((current) =>
       current.map((campaign) =>
         campaign.id === campaignId
           ? {
               ...campaign,
-              players: campaign.players.map((player) =>
-                player.id === playerId ? { ...player, notes } : player,
-              ),
-            }
-          : campaign,
-      ),
-    );
-  }
-
-  function updatePlayerProfileImage(
-    campaignId: string,
-    playerId: string,
-    profileImageId: string | null,
-  ) {
-    setCampaigns((current) =>
-      current.map((campaign) =>
-        campaign.id === campaignId
-          ? {
-              ...campaign,
-              players: campaign.players.map((player) =>
-                player.id === playerId ? { ...player, profileImageId } : player,
+              players: campaign.players.map((item) =>
+                item.id === player.id ? player : item,
               ),
             }
           : campaign,
@@ -201,8 +178,7 @@ export function createCampaignActions({
     createCampaign,
     addPlayer,
     updateCampaignNotes,
-    updatePlayerNotes,
-    updatePlayerProfileImage,
+    savePlayer,
     removePlayer,
     saveNpc,
     deleteNpc,

@@ -111,7 +111,8 @@ export default function SimpleEntryCategory({
           label="Name *"
           value={draft.name}
           onChange={(event) => {
-            setDraft((current) => ({ ...current, name: event.currentTarget.value }));
+            const name = event.currentTarget.value;
+            setDraft((current) => ({ ...current, name }));
             setFormError("");
           }}
           placeholder={`Name this ${singular.toLowerCase()}`}
@@ -168,4 +169,3 @@ export default function SimpleEntryCategory({
     </>
   );
 }
-

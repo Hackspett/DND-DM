@@ -88,8 +88,7 @@ export default function WorkspaceShell({
     createCampaign,
     addPlayer,
     updateCampaignNotes,
-    updatePlayerNotes,
-    updatePlayerProfileImage,
+    savePlayer,
     removePlayer,
     saveNpc,
     deleteNpc,
@@ -249,8 +248,7 @@ export default function WorkspaceShell({
               onAddPlayer={addPlayer}
               onRemovePlayer={removePlayer}
               onUpdateCampaignNotes={updateCampaignNotes}
-              onUpdatePlayerNotes={updatePlayerNotes}
-              onUpdatePlayerProfileImage={updatePlayerProfileImage}
+              onSavePlayer={savePlayer}
               onSaveNpc={saveNpc}
               onDeleteNpc={deleteNpc}
               onSaveLocation={saveLocation}

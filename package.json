@@ -18,6 +18,8 @@
   "dependencies": {
     "@mantine/core": "^9.8.1",
     "@vitejs/plugin-react": "latest",
+    "dompurify": "^3.5.0",
+    "marked": "^18.3.0",
     "react": "latest",
     "react-dom": "latest"
   },

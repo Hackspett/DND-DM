@@ -145,7 +145,8 @@ function GearCategory({
             label="Name *"
             value={draft.name}
             onChange={(event) => {
-              setDraft((current) => ({ ...current, name: event.currentTarget.value }));
+              const name = event.currentTarget.value;
+              setDraft((current) => ({ ...current, name }));
               setFormError("");
             }}
             placeholder="Name this gear"
@@ -155,7 +156,10 @@ function GearCategory({
             className="form-field"
             label="Cost *"
             value={draft.cost}
-            onChange={(event) => setDraft((current) => ({ ...current, cost: event.currentTarget.value }))}
+            onChange={(event) => {
+              const cost = event.currentTarget.value;
+              setDraft((current) => ({ ...current, cost }));
+            }}
             placeholder="e.g. 15 gp"
             required
           />
@@ -175,11 +179,14 @@ function GearCategory({
                 className="form-field"
                 label="Damage type *"
                 value={draft.damageType}
-                onChange={(event) => setDraft((current) =>
+                onChange={(event) => {
+                  const damageType = event.currentTarget.value;
+                  setDraft((current) =>
                     current.kind === "weapon"
-                      ? { ...current, damageType: event.currentTarget.value }
+                      ? { ...current, damageType }
                       : current,
-                  )}
+                  );
+                }}
                 placeholder="e.g. slashing"
                 required
               />
@@ -232,11 +239,14 @@ function GearCategory({
               className="form-field"
               label="Armor class *"
               value={draft.armorClass}
-              onChange={(event) => setDraft((current) =>
+              onChange={(event) => {
+                const armorClass = event.currentTarget.value;
+                setDraft((current) =>
                   current.kind === "armor"
-                    ? { ...current, armorClass: event.currentTarget.value }
+                    ? { ...current, armorClass }
                     : current,
-                )}
+                );
+              }}
               placeholder="e.g. 12 + Dex modifier"
               required
             />

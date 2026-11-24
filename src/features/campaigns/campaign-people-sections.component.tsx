@@ -27,8 +27,7 @@ export function PlayersSection({
   onShowPlayerForm,
   onHidePlayerForm,
   onRemovePlayer,
-  onUpdatePlayerNotes,
-  onUpdatePlayerProfileImage,
+  onSavePlayer,
   onOpenResource,
   resourceNavigation,
   onFinishResourceNavigation,
@@ -42,12 +41,13 @@ export function PlayersSection({
   onShowPlayerForm: () => void;
   onHidePlayerForm: () => void;
   onRemovePlayer: (campaignId: string, playerId: string) => void;
-  onUpdatePlayerNotes: (campaignId: string, playerId: string, notes: ResourceNotesValue) => void;
-  onUpdatePlayerProfileImage: (campaignId: string, playerId: string, imageId: string | null) => void;
+  onSavePlayer: (campaignId: string, player: Player) => void;
   onOpenResource: (resource: ResourceNavigation["resource"]) => void;
   resourceNavigation: ResourceNavigation | null;
   onFinishResourceNavigation: (requestId: string) => void;
 }) {
+  const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
+
   useEffect(() => {
     const focus = resourceNavigation;
     if (
@@ -69,35 +69,83 @@ export function PlayersSection({
         <p className="muted-copy">No players added yet.</p>
       ) : (
         <div className="campaign-player-list">
-          {campaign.players.map((player) => (
+          {campaign.players.filter((player) => player.id !== editingPlayer?.id).map((player) => (
             <article className="campaign-player-card" key={player.id} id={`resource-player-${player.id}`}>
               <div className="campaign-player-heading">
                 <ProfileAvatar name={player.name} imageId={player.profileImageId} />
                 <strong className="campaign-player-name">{player.name}</strong>
-                <ImageUpload
-                  imageId={player.profileImageId}
-                  onChange={(imageId) => onUpdatePlayerProfileImage(campaign.id, player.id, imageId)}
-                  label={player.profileImageId ? "Change picture" : "Add picture"}
-                  variant="profile"
-                />
+                <AppButton
+                  className="subtle-button"
+                  type="button"
+                  onClick={() => setEditingPlayer(player)}
+                >
+                  Edit
+                </AppButton>
                 <AppButton
                   className="danger-text-button"
                   type="button"
-                  aria-label={`Remove ${player.name}`}
+                  aria-label={`Delete ${player.name}`}
                   onClick={() => onRemovePlayer(campaign.id, player.id)}
                 >
-                  Remove
+                  Delete
                 </AppButton>
               </div>
               <ResourceNotes
                 value={player.notes}
                 resources={resources}
                 onOpenResource={onOpenResource}
-                onChange={(notes) => onUpdatePlayerNotes(campaign.id, player.id, notes)}
               />
             </article>
           ))}
         </div>
+      )}
+      {editingPlayer && (
+        <form
+          className="campaign-player-edit-form card"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!editingPlayer.name.trim()) return;
+            onSavePlayer(campaign.id, {
+              ...editingPlayer,
+              name: editingPlayer.name.trim(),
+            });
+            setEditingPlayer(null);
+          }}
+        >
+          <div className="form-heading">
+            <h3>Edit {editingPlayer.name}</h3>
+          </div>
+          <TextInput
+            className="form-field"
+            label="Name *"
+            value={editingPlayer.name}
+            onChange={(event) => {
+              const name = event.currentTarget.value;
+              setEditingPlayer((current) => current ? { ...current, name } : current);
+            }}
+            required
+          />
+          <ImageUpload
+            imageId={editingPlayer.profileImageId}
+            onChange={(profileImageId) =>
+              setEditingPlayer((current) => current ? { ...current, profileImageId } : current)
+            }
+            label={editingPlayer.profileImageId ? "Change picture" : "Add picture"}
+            variant="profile"
+          />
+          <ResourceNotes
+            value={editingPlayer.notes}
+            resources={resources}
+            onOpenResource={onOpenResource}
+            onChange={(notes) =>
+              setEditingPlayer((current) => current ? { ...current, notes } : current)
+            }
+          />
+          <div className="form-submit-row">
+            <AppButton className="primary-button" type="submit">Save player</AppButton>
+            <AppButton className="secondary-button" type="button" onClick={() => setEditingPlayer(null)}>Cancel</AppButton>
+          </div>
+        </form>
       )}
       {isAddingPlayer ? (
         <form className="add-player-row" onSubmit={onSubmitPlayer}>
@@ -201,7 +249,7 @@ export function NpcSection({
         {campaign.npcs.length === 0 ? (
           <p className="muted-copy">No NPCs added to this campaign yet.</p>
         ) : (
-          campaign.npcs.map((npc) => (
+          campaign.npcs.filter((npc) => npc.id !== editingNpcId).map((npc) => (
             <article className="npc-card" key={npc.id} id={`resource-npc-${npc.id}`}>
               <div className="npc-card-heading">
                 <ProfileAvatar name={npc.name} imageId={npc.profileImageId} />
@@ -271,4 +319,3 @@ export function NpcSection({
     </div>
   );
 }
-

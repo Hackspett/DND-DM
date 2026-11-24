@@ -34,6 +34,7 @@ export default function LocationSection({
     kind: LocationNode["kind"];
     parentId: string | null;
   } | null>(null);
+  const [editingLocationId, setEditingLocationId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [notes, setNotes] = useState<ResourceNotesValue>(createEmptyResourceNotes);
   const selectedLocation = campaign.locations.find((node) => node.id === selectedLocationId);
@@ -89,6 +90,7 @@ export default function LocationSection({
   ]);
 
   function startCreate(kind: LocationNode["kind"], parentId: string | null) {
+    setEditingLocationId(null);
     setCreating({ kind, parentId });
     setName("");
     setNotes(createEmptyResourceNotes());
@@ -97,12 +99,27 @@ export default function LocationSection({
     }
   }
 
+  function startEdit(node: LocationNode) {
+    setEditingLocationId(node.id);
+    setCreating({ kind: node.kind, parentId: node.parentId });
+    setName(node.name);
+    setNotes(node.notes);
+    setSelectedLocationId(node.id);
+  }
+
+  function cancelEdit() {
+    setEditingLocationId(null);
+    setCreating(null);
+    setName("");
+    setNotes(createEmptyResourceNotes());
+  }
+
   function submitLocation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedName = name.trim();
     if (!trimmedName || !creating) return;
     const location: LocationNode = {
-      id: crypto.randomUUID(),
+      id: editingLocationId ?? crypto.randomUUID(),
       name: trimmedName,
       parentId: creating.parentId,
       kind: creating.kind,
@@ -110,6 +127,7 @@ export default function LocationSection({
     };
     onSaveLocation(campaign.id, location);
     setSelectedLocationId(location.id);
+    setEditingLocationId(null);
     setCreating(null);
     setName("");
     setNotes(createEmptyResourceNotes());
@@ -134,6 +152,7 @@ export default function LocationSection({
     if (selectedLocationId && childIds.has(selectedLocationId)) {
       setSelectedLocationId(null);
     }
+    if (editingLocationId && childIds.has(editingLocationId)) cancelEdit();
     onDeleteLocation(campaign.id, node.id);
   }
 
@@ -172,6 +191,7 @@ export default function LocationSection({
             }}
             onSelectLocation={setSelectedLocationId}
             onCreate={startCreate}
+            onEdit={startEdit}
             onDelete={removeNode}
           />
         ))}
@@ -183,8 +203,8 @@ export default function LocationSection({
       {creating && (
         <form className="location-form" onSubmit={submitLocation}>
           <div className="location-form-heading">
-            <h3>New {creating.kind === "folder" ? "folder" : "location"}</h3>
-            <AppButton className="subtle-button" type="button" onClick={() => setCreating(null)}>Cancel</AppButton>
+            <h3>{editingLocationId ? "Edit" : "New"} {creating.kind === "folder" ? "folder" : "location"}</h3>
+            <AppButton className="subtle-button" type="button" onClick={cancelEdit}>Cancel</AppButton>
           </div>
           <p className="muted-copy">
             {creating.parentId
@@ -206,27 +226,27 @@ export default function LocationSection({
             onChange={setNotes}
           />
           <AppButton className="primary-button" type="submit">
-            Create {creating.kind === "folder" ? "folder" : "location"}
+            {editingLocationId ? "Save changes" : `Create ${creating.kind === "folder" ? "folder" : "location"}`}
           </AppButton>
         </form>
       )}
 
-      {selectedLocation && (
+      {selectedLocation && selectedLocation.id !== editingLocationId && (
         <section className="location-detail">
           <div className="location-detail-heading">
             <div>
               <p className="eyebrow">{selectedLocation.kind === "folder" ? "FOLDER" : "LOCATION"}</p>
               <h3>{selectedLocation.name}</h3>
             </div>
-            <AppButton className="danger-text-button" type="button" onClick={() => removeNode(selectedLocation)}>Delete</AppButton>
+            <div className="location-detail-actions">
+              <AppButton className="subtle-button" type="button" onClick={() => startEdit(selectedLocation)}>Edit</AppButton>
+              <AppButton className="danger-text-button" type="button" onClick={() => removeNode(selectedLocation)}>Delete</AppButton>
+            </div>
           </div>
           <ResourceNotes
             value={selectedLocation.notes}
             resources={resources}
             onOpenResource={onOpenResource}
-            onChange={(updatedNotes) =>
-              onSaveLocation(campaign.id, { ...selectedLocation, notes: updatedNotes })
-            }
           />
         </section>
       )}
@@ -243,6 +263,7 @@ function LocationTreeNode({
   onToggleFolder,
   onSelectLocation,
   onCreate,
+  onEdit,
   onDelete,
 }: {
   node: LocationNode;
@@ -253,6 +274,7 @@ function LocationTreeNode({
   onToggleFolder: (folderId: string) => void;
   onSelectLocation: (locationId: string) => void;
   onCreate: (kind: LocationNode["kind"], parentId: string | null) => void;
+  onEdit: (node: LocationNode) => void;
   onDelete: (node: LocationNode) => void;
 }) {
   const isFolder = node.kind === "folder";
@@ -289,6 +311,7 @@ function LocationTreeNode({
           <span>{node.name}</span>
         </AppButton>
         <div className="location-tree-actions">
+          <AppButton type="button" onClick={() => onEdit(node)}>Edit</AppButton>
           {isFolder && (
             <>
               <AppButton
@@ -334,6 +357,7 @@ function LocationTreeNode({
               onToggleFolder={onToggleFolder}
               onSelectLocation={onSelectLocation}
               onCreate={onCreate}
+              onEdit={onEdit}
               onDelete={onDelete}
             />
           ))}
@@ -342,4 +366,3 @@ function LocationTreeNode({
     </li>
   );
 }
-

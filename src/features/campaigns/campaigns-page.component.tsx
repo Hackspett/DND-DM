@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { TextInput } from "@mantine/core";
 import AppButton from "../../shared/app-button.component";
-import ResourceNotes from "../../shared/resource-notes.component";
 import LocationSection from "./location-section.component";
 import { NpcSection, PlayersSection } from "./campaign-people-sections.component";
+import CampaignNotes from "./campaign-notes.component";
 import { createEmptyResourceNotes } from "../../shared/resource-notes.utils";
 import type {
   Campaign,
@@ -26,8 +26,7 @@ interface CampaignsPageProps {
   onAddPlayer: (campaignId: string, player: Player) => void;
   onRemovePlayer: (campaignId: string, playerId: string) => void;
   onUpdateCampaignNotes: (campaignId: string, notes: ResourceNotesValue) => void;
-  onUpdatePlayerNotes: (campaignId: string, playerId: string, notes: ResourceNotesValue) => void;
-  onUpdatePlayerProfileImage: (campaignId: string, playerId: string, imageId: string | null) => void;
+  onSavePlayer: (campaignId: string, player: Player) => void;
   onSaveNpc: (campaignId: string, npc: Npc) => void;
   onDeleteNpc: (campaignId: string, npcId: string) => void;
   onSaveLocation: (campaignId: string, location: LocationNode) => void;
@@ -47,8 +46,7 @@ function CampaignsPage({
   onAddPlayer,
   onRemovePlayer,
   onUpdateCampaignNotes,
-  onUpdatePlayerNotes,
-  onUpdatePlayerProfileImage,
+  onSavePlayer,
   onSaveNpc,
   onDeleteNpc,
   onSaveLocation,
@@ -221,8 +219,7 @@ function CampaignsPage({
                     onShowPlayerForm={() => setAddingPlayers((current) => ({ ...current, [campaign.id]: true }))}
                     onHidePlayerForm={() => setAddingPlayers((current) => ({ ...current, [campaign.id]: false }))}
                     onRemovePlayer={onRemovePlayer}
-                    onUpdatePlayerNotes={onUpdatePlayerNotes}
-                    onUpdatePlayerProfileImage={onUpdatePlayerProfileImage}
+                    onSavePlayer={onSavePlayer}
                     onOpenResource={onOpenResource}
                     resourceNavigation={resourceNavigation}
                     onFinishResourceNavigation={onFinishResourceNavigation}
@@ -253,14 +250,12 @@ function CampaignsPage({
                   />
                 )}
                 {activeTab === "notes" && (
-                  <div className="campaign-section">
-                    <ResourceNotes
-                      value={campaign.notes}
-                      resources={resources}
-                      onOpenResource={onOpenResource}
-                      onChange={(notes) => onUpdateCampaignNotes(campaign.id, notes)}
-                    />
-                  </div>
+                  <CampaignNotes
+                    campaign={campaign}
+                    resources={resources}
+                    onUpdateCampaignNotes={onUpdateCampaignNotes}
+                    onOpenResource={onOpenResource}
+                  />
                 )}
               </article>
             );

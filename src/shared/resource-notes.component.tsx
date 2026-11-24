@@ -1,9 +1,11 @@
 import { useId, useState } from "react";
-import { NativeSelect, TextInput, Textarea } from "@mantine/core";
+import { NativeSelect, TextInput } from "@mantine/core";
 import AppButton from "./app-button.component";
 import type { ResourceLink, ResourceNotes as ResourceNotesValue, ResourceOption, ResourceType } from "../workspace.types";
 import ImageUpload from "./image-upload.component";
 import { imageUrl } from "../workspace-storage.service";
+import MarkdownEditor from "./markdown-editor.component";
+import MarkdownPreview from "./markdown-preview.component";
 
 const resourceKinds: { type: ResourceType; label: string }[] = [
   { type: "campaign", label: "Campaign" },
@@ -81,19 +83,40 @@ function ResourceNotes({
   return (
     <div className={`resource-notes${editable ? " editable" : ""}`}>
       {editable ? (
-        <Textarea
-          className="form-field"
-          label={label}
-          rows={4}
+        <MarkdownEditor
           value={value.text}
-          onChange={(event) => onChange({
-            ...value,
-            text: event.currentTarget.value,
-          })}
-          placeholder="Write any details you want to remember…"
+          label={label}
+          resources={resources}
+          links={value.links}
+          onChange={(text) => onChange({ ...value, text })}
+          onLinkResource={(resource, text) => {
+            const alreadyLinked = value.links.some(
+              (link) => getResourceKey(link) === getResourceKey(resource),
+            );
+            onChange({
+              ...value,
+              text,
+              links: alreadyLinked
+                ? value.links
+                : [...value.links, {
+                    type: resource.type,
+                    id: resource.id,
+                    campaignId: resource.campaignId,
+                    label: resource.label,
+                  }],
+            });
+          }}
+          onOpenResource={onOpenResource}
         />
       ) : (
-        value.text && <p className="resource-notes-text">{value.text}</p>
+        value.text && (
+          <MarkdownPreview
+            value={value.text}
+            resources={resources}
+            links={value.links}
+            onOpenResource={onOpenResource}
+          />
+        )
       )}
 
       {value.images.length > 0 && (

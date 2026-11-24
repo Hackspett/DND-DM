@@ -6,6 +6,7 @@ import { createCampaignActions } from "./features/campaigns/campaigns.actions";
 import { createCompendiumActions } from "./features/compendium/compendium.actions";
 import { formatDiceExpression } from "./shared/dice.utils";
 import { createEmptyResourceNotes } from "./shared/resource-notes.utils";
+import { markdownToPlainText } from "./shared/markdown.utils";
 import { loadWorkspace, saveWorkspace } from "./workspace-storage.service";
 import type {
   ActiveBattle,
@@ -49,7 +50,7 @@ function createResourcePreview(
   return {
     subtitle,
     details,
-    description: notes.text.trim(),
+    description: markdownToPlainText(notes.text),
     imageId: profileImageId ?? notes.images[0]?.id ?? null,
   };
 }

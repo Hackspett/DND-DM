@@ -765,6 +765,24 @@ h1 em {
   white-space: nowrap;
 }
 
+.campaign-player-edit-form {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #30332c;
+  border-radius: 7px;
+  background: #1d201b;
+}
+
+.campaign-resource-actions,
+.location-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .profile-avatar-image,
 .profile-avatar-fallback {
   display: grid;
@@ -800,6 +818,190 @@ h1 em {
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.markdown-editor {
+  display: grid;
+  gap: 7px;
+}
+
+.markdown-editor-label {
+  color: #c7c9bf;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.markdown-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid #34372f;
+  border-radius: 6px 6px 0 0;
+  background: #191b17;
+}
+
+.markdown-toolbar-spacer {
+  flex: 1;
+}
+
+.markdown-tool-button {
+  min-width: 34px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: #c7c9bf;
+  background: transparent;
+  font-size: 13px;
+}
+
+.markdown-tool-button:hover,
+.markdown-tool-button[aria-pressed="true"] {
+  border-color: #3a4030;
+  color: #e8e7df;
+  background: #252920;
+}
+
+.markdown-source textarea {
+  min-height: 190px;
+  border-radius: 0 0 6px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: 1.65;
+}
+
+.markdown-editor-source {
+  position: relative;
+}
+
+.wiki-link-suggestions {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  bottom: 8px;
+  left: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid #3a4030;
+  border-radius: 6px;
+  background: #191b17;
+  box-shadow: 0 8px 24px #0009;
+}
+
+.wiki-link-suggestion {
+  display: grid;
+  width: 100%;
+  gap: 2px;
+  padding: 8px 11px;
+  border: 0;
+  color: #e8e7df;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.wiki-link-suggestion + .wiki-link-suggestion {
+  border-top: 1px solid #292c25;
+}
+
+.wiki-link-suggestion:hover,
+.wiki-link-suggestion.active {
+  background: #252920;
+}
+
+.wiki-link-suggestion strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wiki-link-suggestion span {
+  color: #898b80;
+  font-size: 12px;
+}
+
+.wiki-link-empty {
+  margin: 0;
+  padding: 10px 11px;
+  color: #898b80;
+  font-size: 13px;
+}
+
+.markdown-preview-panel {
+  min-height: 190px;
+  padding: 12px;
+  border: 1px solid #34372f;
+  border-radius: 0 0 6px 6px;
+  background: #111310;
+}
+
+.markdown-editor-help {
+  margin: 0;
+  color: #63665c;
+  font-size: 12px;
+}
+
+.markdown-content {
+  white-space: normal;
+}
+
+.markdown-content h1,
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4 {
+  margin: 0.8em 0 0.35em;
+  color: #e8e7df;
+  font-family: "Playfair Display", serif;
+}
+
+.markdown-content h1 {
+  font-size: 1.6em;
+}
+
+.markdown-content h2 {
+  font-size: 1.4em;
+}
+
+.markdown-content h3 {
+  color: #d7ddc6;
+  font-family: "DM Sans", sans-serif;
+  font-size: 1.1em;
+}
+
+.markdown-content p {
+  margin: 0.35em 0;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+  padding-left: 1.5em;
+}
+
+.markdown-content a {
+  color: #c4d58b;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown-content blockquote {
+  margin: 0.6em 0;
+  padding-left: 12px;
+  border-left: 2px solid #71824d;
+  color: #aeb0a6;
+}
+
+.markdown-content code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #252920;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.markdown-content pre {
+  overflow-x: auto;
+  padding: 10px;
+  border-radius: 5px;
+  background: #191b17;
 }
 
 .resource-note-images {
@@ -1086,6 +1288,95 @@ h1 em {
   padding-top: 5px;
 }
 
+.campaign-notes-heading,
+.campaign-note-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.campaign-notes-heading h2,
+.campaign-note-title-row h3 {
+  margin: 4px 0 0;
+  color: #e8e7df;
+  font-family: "Playfair Display", serif;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.campaign-notes-create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.campaign-notes-layout {
+  display: grid;
+  grid-template-columns: minmax(170px, 230px) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.campaign-notes-list {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.campaign-note-list-item {
+  display: grid;
+  width: 100%;
+  justify-items: start;
+  gap: 4px;
+  padding: 10px 11px;
+  border: 1px solid #30332c;
+  border-radius: 6px;
+  color: #d7d8ce;
+  background: #191b17;
+  text-align: left;
+}
+
+.campaign-note-list-item .mantine-Button-label {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  white-space: normal;
+}
+
+.campaign-note-list-item:hover,
+.campaign-note-list-item.selected {
+  border-color: #505a3a;
+  background: #252a20;
+}
+
+.campaign-note-list-item small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.campaign-note-content {
+  min-width: 0;
+}
+
+.campaign-note-content > .form-field {
+  margin-bottom: 14px;
+}
+
+.campaign-note-title-row {
+  margin-bottom: 10px;
+}
+
+.campaign-note-title-row .campaign-resource-actions {
+  margin-top: 0;
+}
+
+.campaign-notes-empty,
+.campaign-note-placeholder {
+  padding: 12px;
+  color: var(--muted);
+}
+
 .npc-section,
 .location-section {
   display: grid;
@@ -1356,6 +1647,12 @@ h1 em {
 .location-detail {
   display: grid;
   gap: 12px;
+}
+
+.location-detail-actions {
+  flex: 0 0 auto;
+  align-items: center;
+  margin-top: 0;
 }
 
 .location-detail-heading .eyebrow {
@@ -2695,6 +2992,20 @@ h1 em {
 }
 
 @media (max-width: 700px) {
+  .campaign-notes-heading,
+  .campaign-note-title-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .campaign-notes-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .campaign-notes-list {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
   .sidebar {
     position: static;
     width: 100%;
