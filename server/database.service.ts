@@ -6,11 +6,14 @@ import {
   normalizeActiveBattleSpellResources,
   normalizeSpellSlotCapacities,
 } from "../src/shared/spells.utils.js";
+import { getProficiencyBonusForChallengeRating } from "../src/shared/creature-stats.utils.js";
 import type {
   Campaign,
   ActiveBattle,
   CompendiumCategory,
+  CompendiumAction,
   CompendiumEntry,
+  CompendiumRule,
   CurrentBattle,
   GearEntry,
   LocationNode,
@@ -68,6 +71,22 @@ database.exec(`
   );
   CREATE INDEX IF NOT EXISTS compendium_entries_by_category_name
     ON compendium_entries(category, name COLLATE NOCASE);
+
+  CREATE TABLE IF NOT EXISTS compendium_actions (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    data_json TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS compendium_actions_by_name
+    ON compendium_actions(name COLLATE NOCASE);
+
+  CREATE TABLE IF NOT EXISTS compendium_rules (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    content TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS compendium_rules_by_name
+    ON compendium_rules(name COLLATE NOCASE);
 
   CREATE TABLE IF NOT EXISTS gear_entries (
     id TEXT PRIMARY KEY,
@@ -156,7 +175,14 @@ ensureColumn("players", "notes_json", `TEXT NOT NULL DEFAULT '{"text":"","links"
 ensureColumn("players", "profile_image_id", "TEXT");
 ensureColumn("prepared_battles", "notes_json", `TEXT NOT NULL DEFAULT '{"text":"","links":[]}'`);
 ensureColumn("campaign_npcs", "profile_image_id", "TEXT");
-if (!database.prepare("PRAGMA table_info(active_battles)").all().some((column) => column.name === "battle_id")) {
+ensureColumn("compendium_entries", "profile_image_id", "TEXT");
+const activeBattleColumns = database.prepare("PRAGMA table_info(active_battles)").all();
+const activeBattlePrimaryKey = activeBattleColumns
+  .filter((column) => Number(column.pk) > 0)
+  .sort((left, right) => Number(left.pk) - Number(right.pk))
+  .map((column) => String(column.name));
+if (activeBattlePrimaryKey.join(",") !== "campaign_id,battle_id") {
+  const hasBattleId = activeBattleColumns.some((column) => column.name === "battle_id");
   database.exec(`
     ALTER TABLE active_battles RENAME TO active_battles_legacy;
     CREATE TABLE active_battles (
@@ -165,13 +191,23 @@ if (!database.prepare("PRAGMA table_info(active_battles)").all().some((column) =
       battle_json TEXT NOT NULL,
       PRIMARY KEY (campaign_id, battle_id)
     );
-    INSERT INTO active_battles (battle_id, campaign_id, battle_json)
-      SELECT json_extract(battle_json, '$.id'), campaign_id, battle_json
-      FROM active_battles_legacy;
-    DROP TABLE active_battles_legacy;
   `);
+  if (hasBattleId) {
+    database.exec(`
+      INSERT INTO active_battles (battle_id, campaign_id, battle_json)
+        SELECT battle_id, campaign_id, battle_json
+        FROM active_battles_legacy;
+    `);
+  } else {
+    database.exec(`
+      INSERT INTO active_battles (battle_id, campaign_id, battle_json)
+        SELECT json_extract(battle_json, '$.id'), campaign_id, battle_json
+        FROM active_battles_legacy;
+    `);
+  }
+  database.exec("DROP TABLE active_battles_legacy");
 }
-database.exec("PRAGMA user_version = 10");
+database.exec("PRAGMA user_version = 11");
 
 function parseJson<T>(value: unknown, description: string): T {
   if (typeof value !== "string") {
@@ -184,6 +220,49 @@ function parseJson<T>(value: unknown, description: string): T {
       cause: error,
     });
   }
+}
+
+function parseStoredMovementSpeed(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return value;
+  }
+  if (typeof value === "string") {
+    if (!value.trim()) return 0;
+    const match = /^\s*(\d+(?:\.\d+)?)(?:\s*(?:ft\.?|feet))?(?:\s*(?:,|\().*)?\s*$/i.exec(value);
+    if (match) {
+      const speed = Number(match[1]);
+      if (Number.isFinite(speed) && speed >= 0) return speed;
+    }
+  }
+  throw new Error("The database contains an invalid creature movement speed.");
+}
+
+function normalizeStoredCreatureStats<
+  T extends { speed: unknown; challengeRating: string; proficiencyBonus: number },
+>(
+  stats: T,
+): Omit<T, "speed" | "proficiencyBonus"> & { speed: number; proficiencyBonus: number } {
+  return {
+    ...stats,
+    speed: parseStoredMovementSpeed(stats.speed),
+    proficiencyBonus:
+      getProficiencyBonusForChallengeRating(stats.challengeRating) ??
+      stats.proficiencyBonus,
+  };
+}
+
+function normalizeStoredActiveBattleStats(battle: ActiveBattle): ActiveBattle {
+  return {
+    ...battle,
+    participants: battle.participants.map((participant) =>
+      participant.kind === "enemy"
+        ? {
+            ...participant,
+            monster: normalizeStoredCreatureStats(participant.monster),
+          }
+        : participant,
+    ),
+  };
 }
 
 function parseLegacyWeaponRange(value: string): { normal: number; long: number } {
@@ -203,9 +282,13 @@ function parseStoredGearEntry(value: unknown): GearEntry {
   if (!isRecord(value)) {
     throw new Error("The database contains invalid gear data.");
   }
-  const normalized = value.kind === "weapon" && typeof value.range === "string"
-    ? { ...value, range: parseLegacyWeaponRange(value.range) }
-    : value;
+  const normalized = {
+    ...value,
+    profileImageId: value.profileImageId ?? null,
+    ...(value.kind === "weapon" && typeof value.range === "string"
+      ? { range: parseLegacyWeaponRange(value.range) }
+      : {}),
+  };
   if (!isGearEntry(normalized)) {
     throw new Error("The database contains invalid gear data.");
   }
@@ -264,7 +347,9 @@ export function readWorkspace(): WorkspaceData {
     const campaignId = String(row.campaign_id);
     const battles = activeBattlesByCampaign.get(campaignId) ?? [];
     battles.push(normalizeActiveBattleSpellResources(
-      parseJson<ActiveBattle>(row.battle_json, "active battle"),
+      normalizeStoredActiveBattleStats(
+        parseJson<ActiveBattle>(row.battle_json, "active battle"),
+      ),
     ));
     activeBattlesByCampaign.set(campaignId, battles);
   }
@@ -275,14 +360,15 @@ export function readWorkspace(): WorkspaceData {
     .all()) {
     const campaignId = String(row.campaign_id);
     const npcs = npcsByCampaign.get(campaignId) ?? [];
+    const stats = row.stats_json === null
+      ? null
+      : parseJson<NonNullable<Npc["stats"]>>(row.stats_json, "NPC statistics");
     npcs.push({
       id: String(row.id),
       name: String(row.name),
       profileImageId: row.profile_image_id === null ? null : String(row.profile_image_id),
       notes: parseStoredResourceNotes(row.notes, "NPC notes"),
-      stats: row.stats_json === null
-        ? null
-        : parseJson<Npc["stats"]>(row.stats_json, "NPC statistics"),
+      stats: stats === null ? null : normalizeStoredCreatureStats(stats),
     });
     npcsByCampaign.set(campaignId, npcs);
   }
@@ -325,7 +411,7 @@ export function readWorkspace(): WorkspaceData {
     .map((row) => {
       const monster = parseJson<Monster>(row.data_json, "monster");
       return {
-        ...monster,
+        ...normalizeStoredCreatureStats(monster),
         profileImageId: monster.profileImageId ?? null,
         spellSlots: normalizeSpellSlotCapacities(monster.spellSlots ?? []),
         spells: monster.spells ?? [],
@@ -335,11 +421,12 @@ export function readWorkspace(): WorkspaceData {
   const items: CompendiumEntry[] = [];
   const effects: CompendiumEntry[] = [];
   for (const row of database
-    .prepare("SELECT id, category, name, notes FROM compendium_entries ORDER BY name COLLATE NOCASE")
+    .prepare("SELECT id, category, name, notes, profile_image_id FROM compendium_entries ORDER BY name COLLATE NOCASE")
     .all()) {
     const entry: CompendiumEntry = {
       id: String(row.id),
       name: String(row.name),
+      profileImageId: row.profile_image_id === null ? null : String(row.profile_image_id),
       notes: parseStoredResourceNotes(row.notes, "compendium entry notes"),
     };
     if (row.category === "items") {
@@ -355,8 +442,16 @@ export function readWorkspace(): WorkspaceData {
     .prepare("SELECT data_json FROM gear_entries ORDER BY name COLLATE NOCASE")
     .all()
     .map((row) => parseStoredGearEntry(parseJson<unknown>(row.data_json, "gear")));
+  const actions: CompendiumAction[] = database
+    .prepare("SELECT data_json FROM compendium_actions ORDER BY name COLLATE NOCASE")
+    .all()
+    .map((row) => parseJson<CompendiumAction>(row.data_json, "compendium action"));
+  const rules: CompendiumRule[] = database
+    .prepare("SELECT id, name, content FROM compendium_rules ORDER BY name COLLATE NOCASE")
+    .all()
+    .map((row) => ({ id: String(row.id), name: String(row.name), content: String(row.content) }));
 
-  return { campaigns, monsters, items, gear, effects, currentBattle };
+  return { campaigns, monsters, items, gear, effects, actions, rules, currentBattle };
 }
 
 export function saveWorkspace(workspace: WorkspaceData): void {
@@ -415,18 +510,31 @@ export function saveWorkspace(workspace: WorkspaceData): void {
       data_json = excluded.data_json
   `);
   const saveCompendiumEntry = database.prepare(`
-    INSERT INTO compendium_entries (id, category, name, notes)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO compendium_entries (id, category, name, notes, profile_image_id)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       category = excluded.category,
       name = excluded.name,
-      notes = excluded.notes
+      notes = excluded.notes,
+      profile_image_id = excluded.profile_image_id
   `);
   const saveGearEntry = database.prepare(`
     INSERT INTO gear_entries (id, name, data_json) VALUES (?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       data_json = excluded.data_json
+  `);
+  const saveCompendiumAction = database.prepare(`
+    INSERT INTO compendium_actions (id, name, data_json) VALUES (?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      data_json = excluded.data_json
+  `);
+  const saveCompendiumRule = database.prepare(`
+    INSERT INTO compendium_rules (id, name, content) VALUES (?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      content = excluded.content
   `);
   const saveCurrentBattle = database.prepare(`
     UPDATE workspace_state SET current_battle_json = ? WHERE id = 'main'
@@ -468,18 +576,21 @@ export function saveWorkspace(workspace: WorkspaceData): void {
         saveActiveBattle.run(
           activeBattle.id,
           campaign.id,
-          JSON.stringify(activeBattle),
+          JSON.stringify(normalizeStoredActiveBattleStats(activeBattle)),
         );
       }
       deleteNpcs.run(campaign.id);
       for (const npc of campaign.npcs) {
+        const stats = npc.stats === null
+          ? null
+          : normalizeStoredCreatureStats(npc.stats);
         saveNpc.run(
           npc.id,
           campaign.id,
           npc.name,
           npc.profileImageId,
           serializeResourceNotes(npc.notes),
-          npc.stats === null ? null : JSON.stringify(npc.stats),
+          stats === null ? null : JSON.stringify(stats),
         );
       }
 
@@ -519,13 +630,14 @@ export function saveWorkspace(workspace: WorkspaceData): void {
 
     const monsterIds = new Set(workspace.monsters.map((monster) => monster.id));
     for (const monster of workspace.monsters) {
+      const normalizedMonster = normalizeStoredCreatureStats(monster);
       saveMonster.run(
-        monster.id,
-        monster.name,
-        monster.creatureType,
-        monster.challengeRating,
-        monster.abilityScores.DEX,
-        JSON.stringify(monster),
+        normalizedMonster.id,
+        normalizedMonster.name,
+        normalizedMonster.creatureType,
+        normalizedMonster.challengeRating,
+        normalizedMonster.abilityScores.DEX,
+        JSON.stringify(normalizedMonster),
       );
     }
     for (const row of database.prepare("SELECT id FROM monsters").all()) {
@@ -549,6 +661,7 @@ export function saveWorkspace(workspace: WorkspaceData): void {
         category,
         entry.name,
         serializeResourceNotes(entry.notes),
+        entry.profileImageId ?? null,
       );
     }
     for (const row of database.prepare("SELECT id FROM compendium_entries").all()) {
@@ -566,6 +679,32 @@ export function saveWorkspace(workspace: WorkspaceData): void {
       const id = String(row.id);
       if (!gearIds.has(id)) {
         database.prepare("DELETE FROM gear_entries WHERE id = ?").run(id);
+      }
+    }
+
+    if (workspace.actions !== undefined) {
+      const actionIds = new Set(workspace.actions.map((action) => action.id));
+      for (const action of workspace.actions) {
+        saveCompendiumAction.run(action.id, action.name, JSON.stringify(action));
+      }
+      for (const row of database.prepare("SELECT id FROM compendium_actions").all()) {
+        const id = String(row.id);
+        if (!actionIds.has(id)) {
+          database.prepare("DELETE FROM compendium_actions WHERE id = ?").run(id);
+        }
+      }
+    }
+
+    if (workspace.rules !== undefined) {
+      const ruleIds = new Set(workspace.rules.map((rule) => rule.id));
+      for (const rule of workspace.rules) {
+        saveCompendiumRule.run(rule.id, rule.name, rule.content);
+      }
+      for (const row of database.prepare("SELECT id FROM compendium_rules").all()) {
+        const id = String(row.id);
+        if (!ruleIds.has(id)) {
+          database.prepare("DELETE FROM compendium_rules WHERE id = ?").run(id);
+        }
       }
     }
 

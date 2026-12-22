@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Checkbox, TextInput } from "@mantine/core";
+import { Accordion, Checkbox, TextInput } from "@mantine/core";
 import AppButton from "../../shared/app-button.component";
+import CreatureStatBlock from "../../shared/creature-stat-block.component";
 import CreatureStatsFields from "../../shared/creature-stats-fields.component";
 import { createEmptyCreatureStats } from "../../shared/creature-stats.utils";
 import ImageUpload from "../../shared/image-upload.component";
@@ -9,7 +10,10 @@ import ResourceNotes from "../../shared/resource-notes.component";
 import { createEmptyResourceNotes } from "../../shared/resource-notes.utils";
 import type {
   Campaign,
+  CompendiumAction,
   CreatureStats,
+  GearEntry,
+  Monster,
   Npc,
   Player,
   ResourceNavigation,
@@ -117,7 +121,7 @@ export function PlayersSection({
           </div>
           <TextInput
             className="form-field"
-            label="Name *"
+            label="Name"
             value={editingPlayer.name}
             onChange={(event) => {
               const name = event.currentTarget.value;
@@ -132,6 +136,7 @@ export function PlayersSection({
             }
             label={editingPlayer.profileImageId ? "Change picture" : "Add picture"}
             variant="profile"
+            avatarName={editingPlayer.name}
           />
           <ResourceNotes
             value={editingPlayer.notes}
@@ -171,6 +176,9 @@ export function PlayersSection({
 
 export function NpcSection({
   campaign,
+  gear,
+  monsters,
+  actions,
   resources,
   onSaveNpc,
   onDeleteNpc,
@@ -179,6 +187,9 @@ export function NpcSection({
   onFinishResourceNavigation,
 }: {
   campaign: Campaign;
+  gear: GearEntry[];
+  monsters: Monster[];
+  actions: CompendiumAction[];
   resources: ResourceOption[];
   onSaveNpc: (campaignId: string, npc: Npc) => void;
   onDeleteNpc: (campaignId: string, npcId: string) => void;
@@ -267,6 +278,16 @@ export function NpcSection({
                 resources={resources}
                 onOpenResource={onOpenResource}
               />
+              {npc.stats && (
+                <Accordion className="stat-block-details" variant="default">
+                  <Accordion.Item value={npc.id}>
+                    <Accordion.Control>Full stat block</Accordion.Control>
+                    <Accordion.Panel>
+                      <CreatureStatBlock stats={npc.stats} gear={gear} />
+                    </Accordion.Panel>
+                  </Accordion.Item>
+                </Accordion>
+              )}
             </article>
           ))
         )}
@@ -280,7 +301,7 @@ export function NpcSection({
         <h3>{editingNpcId ? "Edit NPC" : "Add an NPC"}</h3>
         <TextInput
           className="form-field"
-          label="Name *"
+          label="Name"
           value={name}
           onChange={(event) => setName(event.currentTarget.value)}
           required
@@ -290,6 +311,7 @@ export function NpcSection({
           onChange={setProfileImageId}
           label={profileImageId ? "Change profile picture" : "Add profile picture"}
           variant="profile"
+          avatarName={name}
         />
         <ResourceNotes
           value={notes}
@@ -306,6 +328,11 @@ export function NpcSection({
         {hasStats && (
           <CreatureStatsFields
             stats={stats}
+            gear={gear}
+            monsters={monsters}
+            savedActions={actions}
+            resources={resources}
+            onOpenResource={onOpenResource}
             onChange={(key, value) =>
               setStats((current) => ({ ...current, [key]: value }))
             }

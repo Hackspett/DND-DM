@@ -18,6 +18,7 @@ import type {
   AppPage,
   Campaign,
   CurrentBattle,
+  GearEntry,
   Monster,
   PreparedBattle,
   ResourceNavigation,
@@ -29,6 +30,7 @@ interface BattlePageProps {
   mode: "creator" | "current";
   campaigns: Campaign[];
   monsters: Monster[];
+  gear: GearEntry[];
   resources: ResourceOption[];
   selectedCampaignId: string;
   selectedActiveBattleId: string;
@@ -52,6 +54,7 @@ function BattlePage({
   mode,
   campaigns,
   monsters,
+  gear,
   resources,
   selectedCampaignId,
   selectedActiveBattleId,
@@ -343,6 +346,7 @@ function BattlePage({
         campaign={selectedCampaign}
         battle={selectedActiveBattle}
         monsters={monsters}
+        gear={gear}
         error={error}
         setError={setError}
         onSaveActiveBattle={onSaveActiveBattle}

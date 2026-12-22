@@ -213,7 +213,7 @@ export default function LocationSection({
           </p>
           <TextInput
             className="form-field"
-            label="Name *"
+            label="Name"
             autoFocus
             value={name}
             onChange={(event) => setName(event.currentTarget.value)}

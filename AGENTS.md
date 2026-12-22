@@ -11,8 +11,13 @@
 
 ## UI components
 
+- Follow [UI_STYLE_GUIDE.md](./UI_STYLE_GUIDE.md) for the application palette,
+  typography, and button variants.
 - Prefer Mantine components for controls, layout, feedback, and other UI
   primitives whenever they fit the requirement.
+- Keep consistent spacing around buttons: use 16px gaps or margins between
+  repeated controls and their action buttons, and avoid stretching action
+  buttons unless they are intentionally designed as full-width actions.
 - Before creating a custom component, consider whether Mantine already provides
   the needed behavior and whether its component can be configured or composed
   instead. Add custom UI only when it provides needed behavior or presentation

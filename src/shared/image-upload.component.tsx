@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FileButton } from "@mantine/core";
 import AppButton from "./app-button.component";
+import ProfileAvatar, { type ProfileAvatarKind } from "./profile-avatar.component";
 import { imageUrl, MAX_IMAGE_BYTES, uploadImage } from "../workspace-storage.service";
 
 interface ImageUploadProps {
@@ -8,6 +9,8 @@ interface ImageUploadProps {
   onChange: (imageId: string | null) => void;
   label: string;
   variant?: "profile" | "note";
+  avatarName?: string;
+  avatarKind?: ProfileAvatarKind;
 }
 
 function ImageUpload({
@@ -15,6 +18,8 @@ function ImageUpload({
   onChange,
   label,
   variant = "note",
+  avatarName,
+  avatarKind,
 }: ImageUploadProps) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +40,9 @@ function ImageUpload({
 
   return (
     <div className={`image-upload image-upload-${variant}`}>
-      {imageId ? (
+      {variant === "profile" && avatarName !== undefined ? (
+        <ProfileAvatar name={avatarName} imageId={imageId} kind={avatarKind} />
+      ) : imageId ? (
         <img className="image-upload-preview" src={imageUrl(imageId)} alt="" />
       ) : null}
       <FileButton
@@ -46,7 +53,7 @@ function ImageUpload({
         {(buttonProps) => (
           <AppButton
             {...buttonProps}
-            className="subtle-button image-upload-button"
+            className="secondary-button image-upload-button"
             type="button"
             loading={uploading}
             aria-label={label}
@@ -57,7 +64,7 @@ function ImageUpload({
       </FileButton>
       {imageId && (
         <AppButton
-          className="danger-text-button"
+          className="danger-text-button image-upload-remove"
           type="button"
           onClick={() => onChange(null)}
           disabled={uploading}

@@ -10,7 +10,7 @@ function emptyStats() {
     armorClass: 10,
     hitPoints: 1,
     hitDice: "",
-    speed: "30 ft.",
+    speed: 30,
     abilityScores: { STR: 10, DEX: 10, CON: 10, INT: 10, WIS: 10, CHA: 10 },
     savingThrows: "",
     skills: "",
@@ -76,6 +76,14 @@ function workspace() {
 
 test("accepts NPC stat blocks and nested campaign locations", () => {
   assert.equal(isWorkspaceData(workspace()), true);
+});
+
+test("validates compendium rules", () => {
+  const data = workspace();
+  data.rules = [{ id: "rule-1", name: "Cover", content: "## Half cover" }];
+  assert.equal(isWorkspaceData(data), true);
+  data.rules[0].content = 42;
+  assert.equal(isWorkspaceData(data), false);
 });
 
 test("validates the resumable current battle and its campaign", () => {
@@ -189,6 +197,121 @@ test("validates weapon and armor gear, including normal damage dice", () => {
     notes: emptyNotes(),
   }];
   assert.equal(isWorkspaceData(invalidDiceCount), false);
+
+  const nameOnlyWeapon = workspace();
+  nameOnlyWeapon.gear = [{
+    id: "weapon-1",
+    name: "Improvised weapon",
+    kind: "weapon",
+    notes: emptyNotes(),
+  }];
+  assert.equal(isWorkspaceData(nameOnlyWeapon), true);
+
+  const armorWithoutRequiredFields = workspace();
+  armorWithoutRequiredFields.gear = [{
+    id: "armor-1",
+    name: "Leather armor",
+    kind: "armor",
+    notes: emptyNotes(),
+  }];
+  assert.equal(isWorkspaceData(armorWithoutRequiredFields), false);
+});
+
+test("validates creature equipment and accepts older stat blocks without it", () => {
+  const equippedCreature = workspace();
+  equippedCreature.monsters[0].equipment = [
+    { gearId: "weapon-1" },
+    { gearId: "armor-1" },
+  ];
+  assert.equal(isWorkspaceData(equippedCreature), true);
+
+  equippedCreature.monsters[0].equipment[0] = { gearId: "" };
+  assert.equal(isWorkspaceData(equippedCreature), false);
+
+  const legacyCreature = workspace();
+  assert.equal(isWorkspaceData(legacyCreature), true);
+});
+
+test("validates resource links on creature free actions", () => {
+  const linkedAction = workspace();
+  linkedAction.monsters[0].freeActions = [{
+    name: "Call for help",
+    description: "Summon [[Room A]].",
+    links: [{
+      type: "location",
+      id: "room-a",
+      campaignId: "campaign-1",
+      label: "Room A",
+    }],
+  }];
+  assert.equal(isWorkspaceData(linkedAction), true);
+
+  linkedAction.monsters[0].freeActions[0].links[0].type = "unknown";
+  assert.equal(isWorkspaceData(linkedAction), false);
+});
+
+test("accepts rule resource links", () => {
+  const linkedRule = workspace();
+  linkedRule.rules = [{ id: "rule-1", name: "Cover", content: "" }];
+  linkedRule.monsters[0].freeActions = [{
+    name: "Take cover",
+    description: "Follow the [[Cover]] rule.",
+    links: [{ type: "rule", id: "rule-1", campaignId: null, label: "Cover" }],
+  }];
+  assert.equal(isWorkspaceData(linkedRule), true);
+});
+
+test("validates structured creature bonus actions", () => {
+  const bonusActions = workspace();
+  bonusActions.monsters[0].bonusFreeActions = [{
+    name: "Quick step",
+    description: "Move up to 10 feet.",
+  }];
+  bonusActions.monsters[0].bonusActionEntries = [{
+    name: "Kick",
+    attackBonus: 4,
+    damage: { dice: [{ count: 1, die: "d4" }], modifier: 2 },
+    damageType: "bludgeoning",
+    attackType: "Melee",
+    range: { normal: 5, long: 5 },
+    reach: 5,
+  }];
+  assert.equal(isWorkspaceData(bonusActions), true);
+  bonusActions.monsters[0].bonusActionEntries[0].attackBonus = "high";
+  assert.equal(isWorkspaceData(bonusActions), false);
+});
+
+test("accepts compendium actions and rejects malformed action data", () => {
+  const actions = workspace();
+  actions.actions = [
+    {
+      id: "action-free",
+      kind: "free",
+      name: "Call for help",
+      description: "Signal [[Claw]].",
+      links: [{
+        type: "action",
+        id: "action-attack",
+        campaignId: null,
+        label: "Claw",
+      }],
+    },
+    {
+      id: "action-attack",
+      kind: "attack",
+      name: "Claw",
+      attackBonus: 4,
+      damage: { dice: [{ count: 1, die: "d6" }], modifier: 2 },
+      damageType: "slashing",
+      attackType: "Melee",
+      range: { normal: 5, long: 5 },
+      reach: 5,
+    },
+  ];
+  assert.equal(isWorkspaceData(actions), true);
+
+  actions.actions[1].attackBonus = "high";
+  assert.equal(isWorkspaceData(actions), false);
 });
 
 test("rejects locations with missing or non-folder parents", () => {
@@ -223,6 +346,24 @@ test("rejects empty image references and profile image ids", () => {
   const invalidProfileImage = workspace();
   invalidProfileImage.campaigns[0].players[0].profileImageId = "";
   assert.equal(isWorkspaceData(invalidProfileImage), false);
+
+  const invalidItemImage = workspace();
+  invalidItemImage.items[0].profileImageId = "";
+  assert.equal(isWorkspaceData(invalidItemImage), false);
+
+  const invalidGearImage = workspace();
+  invalidGearImage.gear = [{
+    id: "weapon-1",
+    name: "Longsword",
+    profileImageId: "",
+    cost: "15 gp",
+    notes: emptyNotes(),
+    kind: "weapon",
+    damage: { count: 1, die: "d8", modifier: 0 },
+    damageType: "slashing",
+    range: { normal: 5, long: 5 },
+  }];
+  assert.equal(isWorkspaceData(invalidGearImage), false);
 });
 
 test("validates configured monster spell-slot levels", () => {

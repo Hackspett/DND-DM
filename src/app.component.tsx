@@ -1,19 +1,30 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import AppButton from "./shared/app-button.component";
 import WorkspaceShell from "./features/workspace/workspace-shell.component";
+import {
+  buildAppPath,
+  parseAppRoute,
+} from "./app-routing.utils";
+import type {
+  CampaignSection,
+  CompendiumSection,
+} from "./app-routing.utils";
 import { createBattleActions } from "./features/battle/battle.actions";
 import { createCampaignActions } from "./features/campaigns/campaigns.actions";
 import { createCompendiumActions } from "./features/compendium/compendium.actions";
 import { formatDiceExpression } from "./shared/dice.utils";
+import { formatCreatureActionEntries } from "./shared/creature-actions.utils";
 import { createEmptyResourceNotes } from "./shared/resource-notes.utils";
 import { markdownToPlainText } from "./shared/markdown.utils";
 import { loadWorkspace, saveWorkspace } from "./workspace-storage.service";
 import type {
   ActiveBattle,
+  CompendiumAction,
   AppPage,
   Campaign,
   CompendiumCategory,
   CompendiumEntry,
+  CompendiumRule,
   CurrentBattle,
   GearEntry,
   LocationNode,
@@ -28,6 +39,7 @@ import type {
   ResourcePreview,
   ResourceType,
 } from "./workspace.types";
+import WizardMark from "./shared/wizard-mark.component";
 
 function getLocationPath(campaign: Campaign, location: LocationNode): string {
   const parts = [location.name];
@@ -56,15 +68,24 @@ function createResourcePreview(
 }
 
 function App() {
+  const [initialRoute] = useState(() => parseAppRoute(window.location.pathname));
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [monsters, setMonsters] = useState<Monster[]>([]);
   const [items, setItems] = useState<CompendiumEntry[]>([]);
   const [gear, setGear] = useState<GearEntry[]>([]);
   const [effects, setEffects] = useState<CompendiumEntry[]>([]);
+  const [actions, setActions] = useState<CompendiumAction[]>([]);
+  const [rules, setRules] = useState<CompendiumRule[]>([]);
   const [currentBattle, setCurrentBattle] = useState<CurrentBattle | null>(null);
-  const [selectedCampaignId, setSelectedCampaignId] = useState("");
-  const [selectedActiveBattleId, setSelectedActiveBattleId] = useState("");
-  const [activePage, setActivePage] = useState<AppPage>("Overview");
+  const [selectedCampaignId, setSelectedCampaignId] = useState(initialRoute.campaignId);
+  const [selectedActiveBattleId, setSelectedActiveBattleId] = useState(initialRoute.activeBattleId);
+  const [activePage, setActivePage] = useState<AppPage>(initialRoute.page);
+  const [campaignSection, setCampaignSection] = useState<CampaignSection>(
+    initialRoute.campaignSection,
+  );
+  const [compendiumSection, setCompendiumSection] = useState<CompendiumSection>(
+    initialRoute.compendiumSection,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -72,6 +93,8 @@ function App() {
   const [isSaving, setIsSaving] = useState(false);
   const [saveAttempt, setSaveAttempt] = useState(0);
   const [resourceNavigation, setResourceNavigation] = useState<ResourceNavigation | null>(null);
+  const hasSyncedUrl = useRef(false);
+  const isHandlingPopState = useRef(false);
   const campaignActions = createCampaignActions({
     campaigns,
     currentBattle,
@@ -81,7 +104,14 @@ function App() {
     setSelectedCampaignId,
     setSelectedActiveBattleId,
   });
-  const compendiumActions = createCompendiumActions({ setMonsters, setItems, setGear, setEffects });
+  const compendiumActions = createCompendiumActions({
+    setMonsters,
+    setItems,
+    setGear,
+    setEffects,
+    setActions,
+    setRules,
+  });
   const battleActions = createBattleActions({
     campaigns,
     selectedCampaignId,
@@ -175,7 +205,7 @@ function App() {
         [
           `AC ${monster.armorClass}`,
           `${monster.hitPoints} HP`,
-          monster.speed ? `Speed ${monster.speed}` : "",
+          monster.speed > 0 ? `Speed ${monster.speed} ft.` : "",
         ].filter(Boolean),
         monster.profileImageId,
       ),
@@ -198,11 +228,17 @@ function App() {
         entry.notes,
         entry.kind === "weapon" ? "Weapon" : "Armor",
         [
-          `Cost ${entry.cost}`,
+          ...(entry.cost ? [`Cost ${entry.cost}`] : []),
           ...(entry.kind === "weapon"
             ? [
-                `Damage ${formatDiceExpression(entry.damage)} ${entry.damageType}`,
-                `Range ${entry.range.normal}/${entry.range.long} ft`,
+                ...(entry.damage || entry.damageType
+                  ? [
+                      `Damage${entry.damage ? ` ${formatDiceExpression(entry.damage)}` : ""}${entry.damageType ? ` ${entry.damageType}` : ""}`,
+                    ]
+                  : []),
+                ...(entry.range
+                  ? [`Range ${entry.range.normal}/${entry.range.long} ft`]
+                  : []),
               ]
             : [`AC ${entry.armorClass}`]),
         ],
@@ -216,6 +252,40 @@ function App() {
       context: effect.name,
       preview: createResourcePreview(effect.notes, "Effect"),
     })),
+    ...actions.map((action) => ({
+      type: "action" as const,
+      id: action.id,
+      campaignId: null,
+      label: action.name,
+      context: action.sourceMonsterName
+        ? `${action.sourceMonsterName} / ${action.name}`
+        : `Action: ${action.name}`,
+      preview: {
+        subtitle: action.sourceMonsterName
+          ? `Action · ${action.sourceMonsterName}`
+          : "Action",
+        details: action.kind === "attack"
+          ? [formatCreatureActionEntries([action])]
+          : [],
+        description: action.kind === "free"
+          ? markdownToPlainText(action.description)
+          : "",
+        imageId: null,
+      },
+    })),
+      ...rules.map((rule) => ({
+        type: "rule" as const,
+        id: rule.id,
+        campaignId: null,
+        label: rule.name,
+        context: `Rule: ${rule.name}`,
+        preview: {
+          subtitle: "Rule",
+          details: [],
+          description: markdownToPlainText(rule.content),
+          imageId: null,
+        },
+      })),
   ];
 
   const reloadWorkspace = useCallback(async () => {
@@ -228,6 +298,8 @@ function App() {
       setItems(workspace.items);
       setGear(workspace.gear);
       setEffects(workspace.effects);
+      setActions(workspace.actions ?? []);
+      setRules(workspace.rules ?? []);
       const currentBattleDraft = workspace.currentBattle?.setup
         ? workspace.currentBattle
         : null;
@@ -239,13 +311,26 @@ function App() {
             battle,
           })),
         )[0];
+      const requestedRoute = parseAppRoute(window.location.pathname);
+      const requestedCampaign = workspace.campaigns.find(
+        (campaign) => campaign.id === requestedRoute.campaignId,
+      );
+      const requestedBattle = requestedCampaign?.activeBattles.find(
+        (battle) => battle.id === requestedRoute.activeBattleId,
+      );
       setSelectedActiveBattleId(firstActiveBattle?.battle.id ?? "");
       setSelectedCampaignId(
-        currentBattleDraft?.campaignId ??
+        requestedCampaign?.id ??
+          currentBattleDraft?.campaignId ??
           firstActiveBattle?.campaignId ??
           workspace.campaigns[0]?.id ??
           "",
       );
+      if (requestedRoute.page === "Current Battle" && requestedBattle) {
+        setSelectedActiveBattleId(requestedBattle.id);
+      } else if (requestedRoute.page === "Current Battle") {
+        setActivePage("Battles");
+      }
       setHasLoaded(true);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown API error";
@@ -261,16 +346,57 @@ function App() {
   }, [reloadWorkspace]);
 
   useEffect(() => {
+    function handlePopState() {
+      isHandlingPopState.current = true;
+      const route = parseAppRoute(window.location.pathname);
+      setActivePage(route.page);
+      setSelectedCampaignId(route.campaignId);
+      setSelectedActiveBattleId(route.activeBattleId);
+      setCampaignSection(route.campaignSection);
+      setCompendiumSection(route.compendiumSection);
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    const path = buildAppPath({
+      page: activePage,
+      campaignId: selectedCampaignId,
+      campaignSection,
+      compendiumSection,
+      activeBattleId: selectedActiveBattleId,
+    });
+    if (path !== window.location.pathname) {
+      if (!hasSyncedUrl.current || isHandlingPopState.current) {
+        window.history.replaceState(null, "", path);
+      } else {
+        window.history.pushState(null, "", path);
+      }
+    }
+    hasSyncedUrl.current = true;
+    isHandlingPopState.current = false;
+  }, [
+    activePage,
+    campaignSection,
+    compendiumSection,
+    selectedActiveBattleId,
+    selectedCampaignId,
+  ]);
+
+  useEffect(() => {
+    if (!hasLoaded) return;
     if (!campaigns.some((campaign) => campaign.id === selectedCampaignId)) {
       setSelectedCampaignId(campaigns[0]?.id ?? "");
     }
-  }, [campaigns, selectedCampaignId]);
+  }, [campaigns, hasLoaded, selectedCampaignId]);
 
   useEffect(() => {
     if (!hasLoaded) return;
     let active = true;
     setIsSaving(true);
-    void saveWorkspace({ campaigns, monsters, items, gear, effects, currentBattle })
+    void saveWorkspace({ campaigns, monsters, items, gear, effects, actions, rules, currentBattle })
       .then(() => {
         if (active) setSaveError("");
       })
@@ -285,7 +411,7 @@ function App() {
     return () => {
       active = false;
     };
-  }, [campaigns, currentBattle, effects, gear, hasLoaded, items, monsters, saveAttempt]);
+  }, [actions, campaigns, currentBattle, effects, gear, hasLoaded, items, monsters, rules, saveAttempt]);
 
   function openResource(resource: ResourceLink) {
     const pageForType: Record<ResourceType, AppPage> = {
@@ -298,10 +424,22 @@ function App() {
       item: "Compendium",
       gear: "Compendium",
       effect: "Compendium",
+      action: "Compendium",
+      rule: "Compendium",
     };
     if (resource.campaignId) {
       setSelectedCampaignId(resource.campaignId);
     }
+    if (resource.type === "campaign") setCampaignSection("players");
+    if (resource.type === "player") setCampaignSection("players");
+    if (resource.type === "npc") setCampaignSection("npcs");
+    if (resource.type === "location") setCampaignSection("locations");
+    if (resource.type === "monster") setCompendiumSection("monsters");
+    if (resource.type === "item") setCompendiumSection("items");
+    if (resource.type === "gear") setCompendiumSection("gear");
+    if (resource.type === "effect") setCompendiumSection("effects");
+    if (resource.type === "action") setCompendiumSection("actions");
+    if (resource.type === "rule") setCompendiumSection("rules");
     setResourceNavigation({
       resource,
       requestId: crypto.randomUUID(),
@@ -332,6 +470,8 @@ function App() {
       items={items}
       gear={gear}
       effects={effects}
+      actions={actions}
+      rules={rules}
       currentBattle={currentBattle}
       saveCurrentBattle={saveCurrentBattle}
       selectedCampaignId={selectedCampaignId}
@@ -340,6 +480,10 @@ function App() {
       setActivePage={setActivePage}
       setSelectedCampaignId={setSelectedCampaignId}
       setSelectedActiveBattleId={setSelectedActiveBattleId}
+      campaignSection={campaignSection}
+      setCampaignSection={setCampaignSection}
+      compendiumSection={compendiumSection}
+      setCompendiumSection={setCompendiumSection}
       resources={resources}
       resourceNavigation={resourceNavigation}
       isSaving={isSaving}
@@ -365,8 +509,8 @@ function DatabaseStatus({
 }) {
   return (
     <main className="database-status">
-      <span className="brand-mark">✳</span>
-      <h1>hearthside</h1>
+      <WizardMark />
+      <h1>Dungeon Manager</h1>
       {isLoading ? (
         <p>Connecting to your local SQLite database…</p>
       ) : (

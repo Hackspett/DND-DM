@@ -22,13 +22,13 @@ function AppButton({
       {...props}
       component="button"
       className={className}
-      color={color ?? (isDanger ? "red" : "dndGreen")}
+      color={color ?? (isDanger ? "red" : "dndTeal")}
       size={size}
       type={type}
       variant={variant ?? (
         isPrimary ? "filled" :
-          isSecondary ? "default" :
-            isDanger || isSubtle ? "subtle" :
+          isSecondary || isDanger ? "default" :
+            isSubtle ? "subtle" :
               "transparent"
       )}
     />

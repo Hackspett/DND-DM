@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { TextInput } from "@mantine/core";
 import AppButton from "../../shared/app-button.component";
+import ImageUpload from "../../shared/image-upload.component";
+import ProfileAvatar from "../../shared/profile-avatar.component";
 import ResourceNotes from "../../shared/resource-notes.component";
 import { createEmptyResourceNotes } from "../../shared/resource-notes.utils";
 import type {
@@ -32,8 +34,14 @@ export default function SimpleEntryCategory({
   resourceNavigation,
   onFinishResourceNavigation,
 }: SimpleEntryCategoryProps) {
-  const [draft, setDraft] = useState<{ id?: string; name: string; notes: ResourceNotesValue }>({
+  const [draft, setDraft] = useState<{
+    id?: string;
+    name: string;
+    profileImageId: string | null;
+    notes: ResourceNotesValue;
+  }>({
     name: "",
+    profileImageId: null,
     notes: createEmptyResourceNotes(),
   });
   const [formError, setFormError] = useState("");
@@ -63,9 +71,10 @@ export default function SimpleEntryCategory({
     onSave(category, {
       id: draft.id ?? crypto.randomUUID(),
       name,
+      profileImageId: draft.profileImageId,
       notes: draft.notes,
     });
-    setDraft({ name: "", notes: createEmptyResourceNotes() });
+    setDraft({ name: "", profileImageId: null, notes: createEmptyResourceNotes() });
     setFormError("");
     setIsFormOpen(false);
   }
@@ -78,7 +87,7 @@ export default function SimpleEntryCategory({
   }
 
   function closeForm() {
-    setDraft({ name: "", notes: createEmptyResourceNotes() });
+    setDraft({ name: "", profileImageId: null, notes: createEmptyResourceNotes() });
     setFormError("");
     setIsFormOpen(false);
   }
@@ -108,7 +117,7 @@ export default function SimpleEntryCategory({
         </div>
         <TextInput
           className="form-field"
-          label="Name *"
+          label="Name"
           value={draft.name}
           onChange={(event) => {
             const name = event.currentTarget.value;
@@ -117,6 +126,14 @@ export default function SimpleEntryCategory({
           }}
           placeholder={`Name this ${singular.toLowerCase()}`}
           required
+        />
+        <ImageUpload
+          imageId={draft.profileImageId}
+          onChange={(profileImageId) => setDraft((current) => ({ ...current, profileImageId }))}
+          label={draft.profileImageId ? "Change picture" : "Add picture"}
+          variant="profile"
+          avatarName={draft.name}
+          avatarKind={category === "items" ? "item" : "effect"}
         />
         <ResourceNotes
           value={draft.notes}
@@ -151,7 +168,14 @@ export default function SimpleEntryCategory({
               id={`resource-${category === "items" ? "item" : "effect"}-${entry.id}`}
             >
               <div className="simple-entry-heading">
-                <h3>{entry.name}</h3>
+                <div className="resource-card-title">
+                  <ProfileAvatar
+                    name={entry.name}
+                    imageId={entry.profileImageId ?? null}
+                    kind={category === "items" ? "item" : "effect"}
+                  />
+                  <h3>{entry.name}</h3>
+                </div>
                 <div className="monster-actions">
                   <AppButton className="secondary-button" type="button" onClick={() => editEntry(entry)}>Edit</AppButton>
                   <AppButton className="danger-text-button" type="button" onClick={() => deleteEntry(entry)}>Delete</AppButton>

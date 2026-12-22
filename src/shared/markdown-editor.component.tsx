@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Textarea } from "@mantine/core";
 import AppButton from "./app-button.component";
 import MarkdownPreview from "./markdown-preview.component";
-import { normalizeNotesMarkdown } from "./markdown.utils";
+import { normalizeNotesMarkdown, resolveWikiLink } from "./markdown.utils";
 import type { ResourceLink, ResourceOption } from "../workspace.types";
 
 interface MarkdownEditorProps {
@@ -24,6 +24,52 @@ const formattingTools = [
   { label: "Link", before: "[", after: "](url)", placeholder: "link text" },
 ] as const;
 
+function getCaretPosition(
+  textarea: HTMLTextAreaElement,
+  cursor: number,
+  container: HTMLElement,
+) {
+  const computed = window.getComputedStyle(textarea);
+  const textareaBounds = textarea.getBoundingClientRect();
+  const containerBounds = container.getBoundingClientRect();
+  const mirror = document.createElement("div");
+  Object.assign(mirror.style, {
+    position: "fixed",
+    visibility: "hidden",
+    left: `${textareaBounds.left}px`,
+    top: `${textareaBounds.top}px`,
+    width: `${textarea.clientWidth}px`,
+    height: `${textarea.clientHeight}px`,
+    boxSizing: computed.boxSizing,
+    padding: computed.padding,
+    border: computed.border,
+    font: computed.font,
+    letterSpacing: computed.letterSpacing,
+    lineHeight: computed.lineHeight,
+    textAlign: computed.textAlign,
+    textIndent: computed.textIndent,
+    textTransform: computed.textTransform,
+    wordSpacing: computed.wordSpacing,
+    tabSize: computed.tabSize,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+    overflow: "hidden",
+    margin: "0",
+  });
+  mirror.textContent = textarea.value.slice(0, cursor);
+  const marker = document.createElement("span");
+  marker.textContent = "\u200b";
+  mirror.append(marker);
+  document.body.append(mirror);
+  const markerBounds = marker.getBoundingClientRect();
+  mirror.remove();
+
+  return {
+    top: markerBounds.top - containerBounds.top - textarea.scrollTop,
+    left: markerBounds.left - containerBounds.left - textarea.scrollLeft,
+  };
+}
+
 export default function MarkdownEditor({
   value,
   label,
@@ -34,9 +80,12 @@ export default function MarkdownEditor({
   onOpenResource,
 }: MarkdownEditorProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const sourceRef = useRef<HTMLDivElement>(null);
+  const suggestionsRef = useRef<HTMLDivElement>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [wikiLinkQuery, setWikiLinkQuery] = useState<string | null>(null);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
+  const [suggestionPosition, setSuggestionPosition] = useState({ top: 0, left: 8 });
   const markdown = normalizeNotesMarkdown(value);
   const suggestions = useMemo(() => {
     if (wikiLinkQuery === null) return [];
@@ -45,6 +94,21 @@ export default function MarkdownEditor({
       `${resource.label} ${resource.context}`.toLocaleLowerCase().includes(query),
     );
   }, [resources, wikiLinkQuery]);
+
+  useEffect(() => {
+    if (wikiLinkQuery === null) return;
+    function dismissOutsideSuggestions(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        suggestionsRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      setWikiLinkQuery(null);
+    }
+    document.addEventListener("pointerdown", dismissOutsideSuggestions);
+    return () => document.removeEventListener("pointerdown", dismissOutsideSuggestions);
+  }, [wikiLinkQuery]);
 
   function insertFormatting(event: MouseEvent<HTMLButtonElement>, tool: (typeof formattingTools)[number]) {
     event.preventDefault();
@@ -90,6 +154,11 @@ export default function MarkdownEditor({
     const match = text.slice(0, cursor).match(/\[\[([^\]\n]*)$/);
     setWikiLinkQuery(match?.[1] ?? null);
     setActiveSuggestion(0);
+    if (match && textareaRef.current && sourceRef.current) {
+      setSuggestionPosition(
+        getCaretPosition(textareaRef.current, cursor, sourceRef.current),
+      );
+    }
   }
 
   function insertWikiLink(resource: ResourceOption) {
@@ -169,7 +238,7 @@ export default function MarkdownEditor({
           />
         </div>
       ) : (
-        <div className="markdown-editor-source">
+        <div className="markdown-editor-source" ref={sourceRef}>
           <Textarea
             ref={textareaRef}
             className="form-field markdown-source"
@@ -181,10 +250,32 @@ export default function MarkdownEditor({
             onChange={(event) => {
               const next = event.currentTarget.value;
               const cursor = event.currentTarget.selectionStart;
-              updateWikiLinkQuery(next, cursor);
-              onChange(next);
+              const completedLink = next
+                .slice(0, cursor)
+                .match(/\[\[([^\]\n]+)\]\]$/);
+              const matchingResource = completedLink
+                ? resolveWikiLink(completedLink[1].trim(), resources, links)
+                : undefined;
+              if (matchingResource) {
+                setWikiLinkQuery(null);
+                onLinkResource(matchingResource, next);
+              } else {
+                updateWikiLinkQuery(next, cursor);
+                onChange(next);
+              }
             }}
             onClick={(event) => updateWikiLinkQuery(markdown, event.currentTarget.selectionStart)}
+            onScroll={(event) => {
+              if (wikiLinkQuery !== null && sourceRef.current) {
+                setSuggestionPosition(
+                  getCaretPosition(
+                    event.currentTarget,
+                    event.currentTarget.selectionStart,
+                    sourceRef.current,
+                  ),
+                );
+              }
+            }}
             onKeyUp={(event) => {
               if (!["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(event.key)) {
                 updateWikiLinkQuery(markdown, event.currentTarget.selectionStart);
@@ -194,9 +285,15 @@ export default function MarkdownEditor({
             placeholder={"Write notes in Markdown…\n\n## Heading\n**bold** · *italic* · - list item\n[[ to link a resource"}
             spellCheck
           />
-          {wikiLinkQuery !== null && (
-            <div className="wiki-link-suggestions" role="listbox" aria-label="Resources">
-              {suggestions.length > 0 ? suggestions.map((resource, index) => (
+          {wikiLinkQuery !== null && suggestions.length > 0 && (
+            <div
+              className="wiki-link-suggestions"
+              ref={suggestionsRef}
+              role="listbox"
+              aria-label="Resources"
+              style={suggestionPosition}
+            >
+              {suggestions.map((resource, index) => (
                 <button
                   className={`wiki-link-suggestion${index === activeSuggestion ? " active" : ""}`}
                   type="button"
@@ -209,9 +306,7 @@ export default function MarkdownEditor({
                   <strong>{resource.label}</strong>
                   <span>{resource.context}</span>
                 </button>
-              )) : (
-                <p className="wiki-link-empty">No matching resources</p>
-              )}
+              ))}
             </div>
           )}
         </div>

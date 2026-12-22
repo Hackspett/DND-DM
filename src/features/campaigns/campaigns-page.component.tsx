@@ -5,8 +5,12 @@ import LocationSection from "./location-section.component";
 import { NpcSection, PlayersSection } from "./campaign-people-sections.component";
 import CampaignNotes from "./campaign-notes.component";
 import { createEmptyResourceNotes } from "../../shared/resource-notes.utils";
+import type { CampaignSection } from "../../app-routing.utils";
 import type {
   Campaign,
+  CompendiumAction,
+  GearEntry,
+  Monster,
   LocationNode,
   Npc,
   Player,
@@ -15,13 +19,18 @@ import type {
   ResourceOption,
 } from "../../workspace.types";
 
-type CampaignTab = "players" | "npcs" | "locations" | "notes";
+type CampaignTab = CampaignSection;
 
 interface CampaignsPageProps {
   campaigns: Campaign[];
+  gear: GearEntry[];
+  monsters: Monster[];
+  actions: CompendiumAction[];
   resources: ResourceOption[];
   selectedCampaignId: string;
   onSelectCampaign: (id: string) => void;
+  campaignSection: CampaignSection;
+  onChangeCampaignSection: (section: CampaignSection) => void;
   onCreateCampaign: (name: string) => Campaign;
   onAddPlayer: (campaignId: string, player: Player) => void;
   onRemovePlayer: (campaignId: string, playerId: string) => void;
@@ -39,9 +48,14 @@ interface CampaignsPageProps {
 
 function CampaignsPage({
   campaigns,
+  gear,
+  monsters,
+  actions,
   resources,
   selectedCampaignId,
   onSelectCampaign,
+  campaignSection,
+  onChangeCampaignSection,
   onCreateCampaign,
   onAddPlayer,
   onRemovePlayer,
@@ -87,8 +101,14 @@ function CampaignsPage({
           ? "npcs"
           : "locations";
       setCampaignTabs((current) => ({ ...current, [campaignId]: tab }));
+      onChangeCampaignSection(tab);
     }
-  }, [onFinishResourceNavigation, onSelectCampaign, resourceNavigation]);
+  }, [
+    onChangeCampaignSection,
+    onFinishResourceNavigation,
+    onSelectCampaign,
+    resourceNavigation,
+  ]);
 
   function submitCampaign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,6 +117,7 @@ function CampaignsPage({
 
     const campaign = onCreateCampaign(name);
     onSelectCampaign(campaign.id);
+    onChangeCampaignSection("players");
     setCampaignName("");
     setIsCreatingCampaign(false);
   }
@@ -162,7 +183,9 @@ function CampaignsPage({
       ) : (
         <div className="campaign-list">
           {sortedCampaigns.map((campaign) => {
-            const activeTab = campaignTabs[campaign.id] ?? "players";
+            const activeTab = campaign.id === selectedCampaignId
+              ? campaignSection
+              : campaignTabs[campaign.id] ?? "players";
             return (
               <article
                 className={`campaign-card card${selectedCampaignId === campaign.id ? " selected" : ""}`}
@@ -173,7 +196,10 @@ function CampaignsPage({
                   <AppButton
                     className="campaign-select"
                     type="button"
-                    onClick={() => onSelectCampaign(campaign.id)}
+                    onClick={() => {
+                      onSelectCampaign(campaign.id);
+                      onChangeCampaignSection(activeTab);
+                    }}
                     aria-pressed={selectedCampaignId === campaign.id}
                   >
                     <span className="campaign-symbol">✳</span>
@@ -201,7 +227,11 @@ function CampaignsPage({
                       role="tab"
                       aria-selected={activeTab === tab}
                       key={tab}
-                      onClick={() => setCampaignTabs((current) => ({ ...current, [campaign.id]: tab }))}
+                      onClick={() => {
+                        setCampaignTabs((current) => ({ ...current, [campaign.id]: tab }));
+                        onSelectCampaign(campaign.id);
+                        onChangeCampaignSection(tab);
+                      }}
                     >
                       {tab === "players" ? "Players" : tab === "npcs" ? "NPCs" : tab === "locations" ? "Locations" : "Notes"}
                     </AppButton>
@@ -229,6 +259,9 @@ function CampaignsPage({
                 {activeTab === "npcs" && (
                   <NpcSection
                     campaign={campaign}
+                    gear={gear}
+                    monsters={monsters}
+                    actions={actions}
                     resources={resources}
                     onSaveNpc={onSaveNpc}
                     onDeleteNpc={onDeleteNpc}

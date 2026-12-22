@@ -10,12 +10,9 @@ import {
 } from "../src/features/battle/battle.utils.ts";
 
 test("converts enemy movement speeds from feet to 5-foot squares", () => {
-  assert.equal(
-    formatMovementInSquares("30 ft., climb 20 ft., fly 60 ft. (hover)"),
-    "6 squares, climb 4 squares, fly 12 squares (hover)",
-  );
-  assert.equal(formatMovementInSquares("5 feet"), "1 square");
-  assert.equal(formatMovementInSquares("No listed movement"), "No listed movement");
+  assert.equal(formatMovementInSquares(30), "6 squares");
+  assert.equal(formatMovementInSquares(5), "1 square");
+  assert.equal(formatMovementInSquares(2.5), "0.5 squares");
 });
 
 test("calculates D&D ability modifiers around score boundaries", () => {

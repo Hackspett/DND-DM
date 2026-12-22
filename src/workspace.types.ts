@@ -17,7 +17,9 @@ export type ResourceType =
   | "monster"
   | "item"
   | "gear"
-  | "effect";
+  | "effect"
+  | "action"
+  | "rule";
 
 export interface ResourceLink {
   type: ResourceType;
@@ -101,7 +103,7 @@ export interface CreatureStats {
   armorClass: number;
   hitPoints: number;
   hitDice: string;
-  speed: string;
+  speed: number;
   abilityScores: AbilityScores;
   savingThrows: string;
   skills: string;
@@ -115,9 +117,18 @@ export interface CreatureStats {
   proficiencyBonus: number;
   traits: string;
   actions: string;
+  freeActions?: CreatureFreeAction[];
   bonusActions: string;
+  bonusFreeActions?: CreatureFreeAction[];
+  bonusActionEntries?: CreatureActionEntry[];
   reactions: string;
   legendaryActions: string;
+  actionEntries?: CreatureActionEntry[];
+  equipment?: CreatureEquipment[];
+}
+
+export interface CreatureEquipment {
+  gearId: string;
 }
 
 export interface Npc {
@@ -191,6 +202,7 @@ export type CompendiumCategory = "items" | "effects";
 export interface CompendiumEntry {
   id: string;
   name: string;
+  profileImageId: string | null;
   notes: ResourceNotes;
 }
 
@@ -200,20 +212,58 @@ export interface DiceExpression {
   modifier: number;
 }
 
-export type DndDie = "d4" | "d6" | "d8" | "d10" | "d12" | "d20";
+export interface DiceTerm {
+  count: number;
+  die: DndDie;
+}
+
+export interface DiceFormula {
+  dice: DiceTerm[];
+  modifier: number;
+}
+
+export interface CreatureActionEntry {
+  id?: string;
+  name: string;
+  attackBonus: number;
+  damage: DiceFormula;
+  damageType: string;
+  attackType: "Melee" | "Ranged" | "Melee or Ranged";
+  range: WeaponRange;
+  reach?: number;
+}
+
+export interface CreatureFreeAction {
+  id?: string;
+  name: string;
+  description: string;
+  links?: ResourceLink[];
+}
+
+export interface CompendiumActionSource {
+  sourceMonsterId?: string;
+  sourceMonsterName?: string;
+}
+
+export type CompendiumAction =
+  | (CreatureFreeAction & CompendiumActionSource & { id: string; kind: "free" })
+  | (CreatureActionEntry & CompendiumActionSource & { id: string; kind: "attack" });
+
+export type DndDie = "d4" | "d6" | "d8" | "d10" | "d12" | "d20" | "d100";
 
 interface GearEntryBase {
   id: string;
   name: string;
-  cost: string;
+  profileImageId: string | null;
+  cost?: string;
   notes: ResourceNotes;
 }
 
 export interface WeaponGearEntry extends GearEntryBase {
   kind: "weapon";
-  damage: DiceExpression;
-  damageType: string;
-  range: WeaponRange;
+  damage?: DiceExpression;
+  damageType?: string;
+  range?: WeaponRange;
 }
 
 export interface WeaponRange {
@@ -223,10 +273,17 @@ export interface WeaponRange {
 
 export interface ArmorGearEntry extends GearEntryBase {
   kind: "armor";
+  cost: string;
   armorClass: string;
 }
 
 export type GearEntry = WeaponGearEntry | ArmorGearEntry;
+
+export interface CompendiumRule {
+  id: string;
+  name: string;
+  content: string;
+}
 
 export interface WorkspaceData {
   campaigns: Campaign[];
@@ -234,6 +291,8 @@ export interface WorkspaceData {
   items: CompendiumEntry[];
   gear: GearEntry[];
   effects: CompendiumEntry[];
+  actions?: CompendiumAction[];
+  rules?: CompendiumRule[];
   currentBattle: CurrentBattle | null;
 }
 

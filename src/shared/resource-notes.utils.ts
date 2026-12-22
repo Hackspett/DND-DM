@@ -10,6 +10,8 @@ const resourceTypes: readonly string[] = [
   "item",
   "gear",
   "effect",
+  "action",
+  "rule",
 ];
 
 export function createEmptyResourceNotes(): ResourceNotes {

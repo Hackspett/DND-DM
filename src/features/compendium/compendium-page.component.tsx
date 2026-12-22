@@ -5,31 +5,37 @@ import CreatureStatBlock from "../../shared/creature-stat-block.component";
 import CreatureStatsFields from "../../shared/creature-stats-fields.component";
 import { createEmptyCreatureStats } from "../../shared/creature-stats.utils";
 import GearCategory from "./gear-category.component";
+import ActionsCategory from "./actions-category.component";
 import SimpleEntryCategory from "./simple-entry-category.component";
+import RulesCategory from "./rules-category.component";
 import { MonsterSpellFields, SpellSlotFields } from "./spell-editor-fields.component";
 import ImageUpload from "../../shared/image-upload.component";
 import ProfileAvatar from "../../shared/profile-avatar.component";
 import ResourceNotes from "../../shared/resource-notes.component";
 import { createEmptyResourceNotes } from "../../shared/resource-notes.utils";
+import type { CompendiumSection } from "../../app-routing.utils";
 import {
   type CompendiumCategory,
+  type CompendiumAction,
   type CompendiumEntry,
+  type CompendiumRule,
   type CreatureStats,
   type GearEntry,
   type Monster,
   type ResourceNavigation,
-  type ResourceNotes as ResourceNotesValue,
   type ResourceOption,
 } from "../../workspace.types";
 
 type MonsterDraft = Omit<Monster, "id"> & { id?: string };
-type CompendiumTab = "monsters" | "gear" | CompendiumCategory;
-
 interface CompendiumPageProps {
   monsters: Monster[];
   items: CompendiumEntry[];
   gear: GearEntry[];
   effects: CompendiumEntry[];
+  actions: CompendiumAction[];
+  rules: CompendiumRule[];
+  category: CompendiumSection;
+  onChangeCategory: (category: CompendiumSection) => void;
   resources: ResourceOption[];
   onSaveMonster: (monster: Monster) => void;
   onDeleteMonster: (monsterId: string) => void;
@@ -37,6 +43,10 @@ interface CompendiumPageProps {
   onDeleteEntry: (category: CompendiumCategory, entryId: string) => void;
   onSaveGear: (entry: GearEntry) => void;
   onDeleteGear: (entryId: string) => void;
+  onSaveAction: (action: CompendiumAction) => void;
+  onDeleteAction: (actionId: string) => void;
+  onSaveRule: (rule: CompendiumRule) => void;
+  onDeleteRule: (ruleId: string) => void;
   resourceNavigation: ResourceNavigation | null;
   onOpenResource: (resource: ResourceNavigation["resource"]) => void;
   onFinishResourceNavigation: (requestId: string) => void;
@@ -58,6 +68,10 @@ function CompendiumPage({
   items,
   gear,
   effects,
+  actions,
+  rules,
+  category,
+  onChangeCategory,
   resources,
   onSaveMonster,
   onDeleteMonster,
@@ -65,22 +79,28 @@ function CompendiumPage({
   onDeleteEntry,
   onSaveGear,
   onDeleteGear,
+  onSaveAction,
+  onDeleteAction,
+  onSaveRule,
+  onDeleteRule,
   resourceNavigation,
   onOpenResource,
   onFinishResourceNavigation,
 }: CompendiumPageProps) {
-  const [category, setCategory] = useState<CompendiumTab>("monsters");
   const [draft, setDraft] = useState<MonsterDraft>(createEmptyMonster);
   const [isMonsterFormOpen, setIsMonsterFormOpen] = useState(false);
+  const [isSpellcasterOpen, setIsSpellcasterOpen] = useState(false);
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
     const type = resourceNavigation?.resource.type;
-    if (type === "monster") setCategory("monsters");
-    if (type === "item") setCategory("items");
-    if (type === "gear") setCategory("gear");
-    if (type === "effect") setCategory("effects");
-  }, [resourceNavigation]);
+    if (type === "monster") onChangeCategory("monsters");
+    if (type === "item") onChangeCategory("items");
+    if (type === "gear") onChangeCategory("gear");
+    if (type === "effect") onChangeCategory("effects");
+    if (type === "action") onChangeCategory("actions");
+    if (type === "rule") onChangeCategory("rules");
+  }, [onChangeCategory, resourceNavigation]);
 
   useEffect(() => {
     const focus = resourceNavigation;
@@ -93,7 +113,11 @@ function CompendiumPage({
           ? "gear"
           : focus.resource.type === "effect"
             ? "effects"
-            : null;
+            : focus.resource.type === "action"
+              ? "actions"
+              : focus.resource.type === "rule"
+                ? "rules"
+                : null;
     if (categoryForType && category === categoryForType) {
       document.getElementById(`resource-${focus.resource.type}-${focus.resource.id}`)?.scrollIntoView({
         behavior: "smooth",
@@ -140,12 +164,14 @@ function CompendiumPage({
     });
     setDraft(createEmptyMonster());
     setFormError("");
+    setIsSpellcasterOpen(false);
     setIsMonsterFormOpen(false);
   }
 
   function editMonster(monster: Monster) {
     setDraft({ ...monster, abilityScores: { ...monster.abilityScores } });
     setFormError("");
+    setIsSpellcasterOpen(monster.spellSlots.length > 0 || monster.spells.length > 0);
     setIsMonsterFormOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -167,12 +193,15 @@ function CompendiumPage({
     a.name.localeCompare(b.name),
   );
   const categoryEntries = category === "items" ? items : effects;
-  const categoryCount =
-    category === "monsters"
-      ? monsters.length
-      : category === "gear"
-        ? gear.length
-        : categoryEntries.length;
+  const categoryCounts: Record<CompendiumSection, number> = {
+    monsters: monsters.length,
+    items: items.length,
+    gear: gear.length,
+    effects: effects.length,
+    actions: actions.length,
+    rules: rules.length,
+  };
+  const categoryCount = categoryCounts[category];
 
   return (
     <section className="workspace-page">
@@ -180,7 +209,7 @@ function CompendiumPage({
         <div>
           <p className="eyebrow">SHARED ACROSS ALL YOUR TABLES</p>
           <h1>Compendium</h1>
-          <p className="page-lede">Keep monsters, items, gear, and effects together in one library.</p>
+          <p className="page-lede">Keep monsters, actions, rules, items, gear, and effects together in one library.</p>
         </div>
         <span className="count-badge">{categoryCount} {categoryCount === 1 ? "entry" : "entries"}</span>
       </div>
@@ -188,26 +217,22 @@ function CompendiumPage({
       <nav className="compendium-tabs" aria-label="Compendium categories">
         {([
           ["monsters", "Monsters"],
+          ["actions", "Actions"],
           ["items", "Items"],
           ["gear", "Gear"],
           ["effects", "Effects"],
+          ["rules", "Rules"],
         ] as const).map(([key, label]) => (
           <AppButton
             className={`compendium-tab${category === key ? " active" : ""}`}
             type="button"
             key={key}
-            onClick={() => setCategory(key)}
+            onClick={() => onChangeCategory(key)}
             aria-current={category === key ? "page" : undefined}
           >
             {label}
             <span className="compendium-tab-count">
-              {key === "monsters"
-                ? monsters.length
-                : key === "items"
-                  ? items.length
-                  : key === "gear"
-                    ? gear.length
-                    : effects.length}
+              {categoryCounts[key]}
             </span>
           </AppButton>
         ))}
@@ -216,7 +241,10 @@ function CompendiumPage({
       {category === "monsters" ? (
         <>
       {!isMonsterFormOpen ? (
-        <AppButton className="primary-button" type="button" onClick={() => setIsMonsterFormOpen(true)}>
+        <AppButton className="primary-button" type="button" onClick={() => {
+          setIsSpellcasterOpen(false);
+          setIsMonsterFormOpen(true);
+        }}>
           ＋ Add creature
         </AppButton>
       ) : <form className="monster-form card" onSubmit={submitMonster}>
@@ -232,32 +260,47 @@ function CompendiumPage({
 
         <div className="form-section">
           <h3>Identity</h3>
-          <TextInput className="form-field" label="Name *" value={draft.name} onChange={(event) => updateField("name", event.currentTarget.value)} required />
+          <TextInput className="form-field" label="Name" value={draft.name} onChange={(event) => updateField("name", event.currentTarget.value)} required />
           <ImageUpload
             imageId={draft.profileImageId}
             onChange={(imageId) => updateField("profileImageId", imageId)}
             label={draft.profileImageId ? "Change profile picture" : "Add profile picture"}
             variant="profile"
+            avatarName={draft.name}
+            avatarKind="monster"
           />
         </div>
         <CreatureStatsFields
           stats={draft}
-          onChange={updateStatsField}
-        />
-        <SpellSlotFields
-          value={draft.spellSlots}
-          onChange={(spellSlots) => updateField("spellSlots", spellSlots)}
-        />
-        <MonsterSpellFields
-          value={draft.spells}
-          onChange={(spells) => updateField("spells", spells)}
-        />
-        <ResourceNotes
-          value={draft.notes}
+          gear={gear}
+          monsters={monsters}
+          savedActions={actions}
           resources={resources}
           onOpenResource={onOpenResource}
-          onChange={(notes) => updateField("notes", notes)}
+          onChange={updateStatsField}
         />
+        <Accordion
+          className="spellcaster-accordion"
+          variant="default"
+          value={isSpellcasterOpen ? "spellcaster" : null}
+          onChange={(value) => setIsSpellcasterOpen(value === "spellcaster")}
+        >
+          <Accordion.Item value="spellcaster">
+            <Accordion.Control className="spellcaster-control">
+              Spellcaster
+            </Accordion.Control>
+            <Accordion.Panel>
+              <SpellSlotFields
+                value={draft.spellSlots}
+                onChange={(spellSlots) => updateField("spellSlots", spellSlots)}
+              />
+              <MonsterSpellFields
+                value={draft.spells}
+                onChange={(spells) => updateField("spells", spells)}
+              />
+            </Accordion.Panel>
+          </Accordion.Item>
+        </Accordion>
 
         {formError && <p className="form-error" role="alert">{formError}</p>}
         <div className="form-submit-row">
@@ -283,7 +326,7 @@ function CompendiumPage({
             <article className="monster-card card" key={monster.id} id={`resource-monster-${monster.id}`}>
               <div className="monster-card-heading">
                 <div className="monster-card-title">
-                  <ProfileAvatar name={monster.name} imageId={monster.profileImageId} />
+                  <ProfileAvatar name={monster.name} imageId={monster.profileImageId} kind="monster" />
                   <div>
                   <h3>{monster.name}</h3>
                   <p>{monster.size} {monster.creatureType}{monster.alignment ? ` · ${monster.alignment}` : ""}</p>
@@ -297,7 +340,7 @@ function CompendiumPage({
               <div className="monster-summary">
                 <span><strong>AC</strong> {monster.armorClass}</span>
                 <span><strong>HP</strong> {monster.hitPoints}{monster.hitDice ? ` (${monster.hitDice})` : ""}</span>
-                <span><strong>Speed</strong> {monster.speed || "—"}</span>
+                <span><strong>Speed</strong> {monster.speed > 0 ? `${monster.speed} ft.` : "—"}</span>
                 <span><strong>CR</strong> {monster.challengeRating || "—"}</span>
                 <span><strong>DEX mod</strong> {formatModifier(Math.floor((monster.abilityScores.DEX - 10) / 2))}</span>
               </div>
@@ -308,12 +351,17 @@ function CompendiumPage({
               />
               <Accordion className="stat-block-details" variant="default">
                 <Accordion.Item value={monster.id}>
-                  <Accordion.Control>Full stat block</Accordion.Control>
+                  <Accordion.Control className="stat-block-control">
+                    Full stat block
+                  </Accordion.Control>
                   <Accordion.Panel>
                     <CreatureStatBlock
                       stats={monster}
+                      gear={gear}
                       spellSlots={monster.spellSlots}
                       spells={monster.spells}
+                      resources={resources}
+                      onOpenResource={onOpenResource}
                     />
                   </Accordion.Panel>
                 </Accordion.Item>
@@ -323,6 +371,24 @@ function CompendiumPage({
         </div>
       )}
         </>
+      ) : category === "actions" ? (
+        <ActionsCategory
+          entries={actions}
+          resources={resources}
+          onSave={onSaveAction}
+          onDelete={onDeleteAction}
+          onOpenResource={onOpenResource}
+          resourceNavigation={resourceNavigation}
+          onFinishResourceNavigation={onFinishResourceNavigation}
+        />
+      ) : category === "rules" ? (
+        <RulesCategory
+          entries={rules}
+          resources={resources}
+          onSave={onSaveRule}
+          onDelete={onDeleteRule}
+          onOpenResource={onOpenResource}
+        />
       ) : category === "gear" ? (
         <GearCategory
           entries={gear}

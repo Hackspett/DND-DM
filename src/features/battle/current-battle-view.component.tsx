@@ -8,6 +8,7 @@ import type {
   ActiveEnemyParticipant,
   ActivePlayerParticipant,
   Campaign,
+  GearEntry,
   Monster,
 } from "../../workspace.types";
 import PageHeading from "./battle-page-heading.component";
@@ -18,6 +19,7 @@ interface CurrentBattleViewProps {
   campaign: Campaign;
   battle: ActiveBattle;
   monsters: Monster[];
+  gear: GearEntry[];
   error: string;
   setError: Dispatch<SetStateAction<string>>;
   onSaveActiveBattle: (campaignId: string, battle: ActiveBattle) => void;
@@ -28,6 +30,7 @@ export default function CurrentBattleView({
   campaign,
   battle,
   monsters,
+  gear,
   error,
   setError,
   onSaveActiveBattle,
@@ -287,6 +290,7 @@ export default function CurrentBattleView({
         {error && <p className="form-error" role="alert">{error}</p>}
         <BattleParticipantList
           battle={battle}
+          gear={gear}
           onUpdateEnemyHitPoints={updateEnemyHitPoints}
           onUpdateEnemySpellSlots={updateEnemySpellSlots}
           onCastEnemySpell={castEnemySpell}

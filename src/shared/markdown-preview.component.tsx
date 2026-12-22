@@ -20,6 +20,33 @@ function escapeHtml(value: string): string {
   })[character] ?? character);
 }
 
+function renderPreviewDescription(
+  value: string,
+  resources: ResourceOption[],
+  links: ResourceLink[],
+  targets: ResourceOption[],
+): string {
+  const wikiLinkPattern = /\[\[([^\]\n]+)\]\]/g;
+  let html = "";
+  let previousEnd = 0;
+
+  for (const match of value.matchAll(wikiLinkPattern)) {
+    const matchStart = match.index ?? 0;
+    html += escapeHtml(value.slice(previousEnd, matchStart));
+    const target = match[1].trim();
+    const resource = resolveWikiLink(target, resources, links);
+    if (resource) {
+      const index = targets.push(resource) - 1;
+      html += `<a class="resource-note-preview-link" href="#resource" data-resource-index="${index}">${escapeHtml(resource.label)}</a>`;
+    } else {
+      html += escapeHtml(target);
+    }
+    previousEnd = matchStart + match[0].length;
+  }
+
+  return html + escapeHtml(value.slice(previousEnd));
+}
+
 function renderWikiLinks(
   value: string,
   resources: ResourceOption[],
@@ -39,6 +66,14 @@ function renderWikiLinks(
       const resource = targets[index];
       if (!resource) return "";
       const preview = resource.preview;
+      const previewDescription = preview
+        ? renderPreviewDescription(
+            preview.description || "No notes yet.",
+            resources,
+            links,
+            targets,
+          )
+        : "";
       const previewCard = preview
         ? `<span class="resource-note-link-preview" id="markdown-resource-preview-${index}" role="tooltip">${
             preview.imageId
@@ -52,7 +87,7 @@ function renderWikiLinks(
             preview.details.length
               ? `<span class="resource-note-link-preview-details">${preview.details.map((detail) => `<span>${escapeHtml(detail)}</span>`).join("")}</span>`
               : ""
-          }<span class="resource-note-link-preview-description">${escapeHtml(preview.description || "No notes yet.")}</span></span></span>`
+          }<span class="resource-note-link-preview-description">${previewDescription}</span></span></span>`
         : "";
       return `<span class="resource-note-link markdown-resource-link"><a href="#resource" data-resource-index="${index}"${
         preview ? ` aria-describedby="markdown-resource-preview-${index}"` : ""

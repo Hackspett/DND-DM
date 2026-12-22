@@ -93,9 +93,63 @@ legacyDatabase.prepare(`
     ...createEmptyCreatureStats(),
     id: "monster-old",
     name: "Old monster",
+    challengeRating: "9",
+    proficiencyBonus: 2,
+    speed: "30 ft.",
     spellSlots: [{ level: 1, maximum: 12 }],
   }),
 );
+legacyDatabase.prepare(`
+  UPDATE campaign_npcs SET stats_json = ? WHERE id = 'npc-old'
+`).run(JSON.stringify({
+  ...createEmptyCreatureStats(),
+  challengeRating: "25",
+  proficiencyBonus: 2,
+  speed: "25 ft., climb 15 ft.",
+}));
+legacyDatabase.prepare(`
+  UPDATE active_battles SET battle_json = ? WHERE campaign_id = 'campaign-1'
+`).run(JSON.stringify({
+  id: "legacy-active",
+  name: "Legacy active battle",
+  round: 1,
+  currentParticipantId: "legacy-player",
+  participants: [
+    {
+      id: "legacy-player",
+      name: "Traveler",
+      kind: "player",
+      initiative: 12,
+      dexterityModifier: 0,
+      playerId: "player-1",
+      monster: null,
+    },
+    {
+      id: "legacy-enemy",
+      name: "Old monster",
+      kind: "enemy",
+      initiative: 8,
+      dexterityModifier: 0,
+      playerId: null,
+      monster: {
+        ...createEmptyCreatureStats(),
+        id: "monster-old",
+        name: "Old monster",
+        profileImageId: null,
+        challengeRating: "30",
+        proficiencyBonus: 2,
+        speed: "40 ft., fly 60 ft.",
+        spellSlots: [],
+        spells: [],
+      },
+      currentHitPoints: 1,
+      maxHitPoints: 1,
+      spellSlots: [],
+      sharedDailySpellPools: [],
+      individualDailySpells: [],
+    },
+  ],
+}));
 legacyDatabase.close();
 
 const database = await import("../server/database.service.ts");
@@ -106,21 +160,16 @@ after(() => {
 });
 
 test("upgrades existing campaigns and persists NPCs and nested locations", () => {
-  assert.deepEqual(database.readWorkspace().campaigns[0].activeBattles, [{
-    id: "legacy-active",
-    name: "Legacy active battle",
-    round: 1,
-    currentParticipantId: "legacy-player",
-    participants: [{
-      id: "legacy-player",
-      name: "Traveler",
-      kind: "player",
-      initiative: 12,
-      dexterityModifier: 0,
-      playerId: "player-1",
-      monster: null,
-    }],
-  }]);
+  const legacyWorkspace = database.readWorkspace();
+  assert.equal(legacyWorkspace.campaigns[0].activeBattles[0].id, "legacy-active");
+  assert.equal(
+    legacyWorkspace.campaigns[0].activeBattles[0].participants[1].monster.speed,
+    40,
+  );
+  assert.equal(
+    legacyWorkspace.campaigns[0].activeBattles[0].participants[1].monster.proficiencyBonus,
+    9,
+  );
   const legacyGearDatabase = new DatabaseSync(database.databaseFile);
   legacyGearDatabase.prepare(`
     INSERT INTO gear_entries (id, name, data_json) VALUES (?, ?, ?)
@@ -144,6 +193,7 @@ test("upgrades existing campaigns and persists NPCs and nested locations", () =>
   const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
   database.storeImage(imageId, "image/png", imageBytes);
   const existing = database.readWorkspace();
+  existing.items[0].profileImageId = imageId;
   assert.equal(existing.campaigns[0].name, "Existing campaign");
   assert.deepEqual(existing.monsters[0].spellSlots, [{ level: 1, maximum: 4 }]);
   assert.deepEqual(existing.monsters[0].spells, []);
@@ -153,10 +203,16 @@ test("upgrades existing campaigns and persists NPCs and nested locations", () =>
   assert.deepEqual(existing.campaigns[0].notes, { text: "", links: [], images: [] });
   assert.deepEqual(existing.campaigns[0].preparedBattles[0].notes, { text: "", links: [], images: [] });
   assert.equal(existing.campaigns[0].npcs[0].notes.text, "Old NPC notes");
+  assert.equal(existing.campaigns[0].npcs[0].stats.speed, 25);
+  assert.equal(existing.campaigns[0].npcs[0].stats.proficiencyBonus, 8);
   assert.equal(existing.campaigns[0].locations[0].notes.text, "Old location notes");
+  assert.equal(existing.monsters[0].speed, 30);
+  assert.equal(existing.monsters[0].proficiencyBonus, 4);
   assert.equal(existing.items[0].notes.text, "Old item notes");
   assert.deepEqual(existing.gear[0].range, { normal: 80, long: 320 });
   assert.deepEqual(existing.monsters[0].notes, { text: "", links: [], images: [] });
+  assert.deepEqual(existing.actions, []);
+  assert.deepEqual(existing.rules, []);
 
   const campaign = existing.campaigns[0];
   campaign.players[0].profileImageId = imageId;
@@ -203,12 +259,42 @@ test("upgrades existing campaigns and persists NPCs and nested locations", () =>
   existing.effects.push({
     id: "effect-1",
     name: "Blessing",
+    profileImageId: imageId,
     notes: { text: "See the guide.", links: [{ type: "npc", id: "npc-1", campaignId: "campaign-1", label: "Mara" }], images: [] },
   });
+  existing.actions = [
+    {
+      id: "action-free",
+      kind: "free",
+      name: "Call for help",
+      description: "Signal [[Old item]].",
+      links: [{
+        type: "item",
+        id: "item-old",
+        campaignId: null,
+        label: "Old item",
+      }],
+    },
+    {
+      id: "action-attack",
+      kind: "attack",
+      name: "Claw",
+      attackBonus: 4,
+      damage: { dice: [{ count: 1, die: "d6" }], modifier: 2 },
+      damageType: "slashing",
+      attackType: "Melee",
+      range: { normal: 5, long: 5 },
+      reach: 5,
+    },
+  ];
+  existing.rules = [
+    { id: "rule-cover", name: "Cover", content: "## Half cover\nA creature gains +2 AC." },
+  ];
   existing.gear.push(
     {
       id: "weapon-1",
       name: "Longsword",
+      profileImageId: imageId,
       kind: "weapon",
       cost: "15 gp",
       damage: { count: 1, die: "d8", modifier: 2 },
@@ -219,14 +305,23 @@ test("upgrades existing campaigns and persists NPCs and nested locations", () =>
     {
       id: "armor-1",
       name: "Leather armor",
+      profileImageId: null,
       kind: "armor",
       cost: "10 gp",
       armorClass: "11 + Dex modifier",
       notes: { text: "", links: [], images: [] },
     },
   );
+  const creatureEquipment = [
+    { gearId: "weapon-1" },
+    { gearId: "armor-1" },
+  ];
+  const npcWithStats = existing.campaigns[0].npcs.find((npc) => npc.stats);
+  assert.ok(npcWithStats?.stats);
+  npcWithStats.stats.equipment = creatureEquipment;
   existing.monsters.push({
     ...createEmptyCreatureStats(),
+    equipment: creatureEquipment,
     id: "monster-1",
     name: "Goblin",
     profileImageId: imageId,
@@ -241,6 +336,7 @@ test("upgrades existing campaigns and persists NPCs and nested locations", () =>
   });
   const activeMonsterSnapshot = {
     ...createEmptyCreatureStats(),
+    equipment: creatureEquipment,
     id: "monster-1",
     name: "Goblin",
     profileImageId: imageId,
@@ -313,11 +409,28 @@ test("upgrades existing campaigns and persists NPCs and nested locations", () =>
     data: imageBytes,
   });
   assert.deepEqual(saved.items[0].notes, existing.items[0].notes);
+  assert.equal(saved.items[0].profileImageId, imageId);
   assert.deepEqual(
     saved.gear,
     [...existing.gear].sort((a, b) => a.name.localeCompare(b.name)),
   );
   assert.deepEqual(saved.effects[0].notes, existing.effects[0].notes);
+  assert.equal(saved.effects[0].profileImageId, imageId);
+  assert.deepEqual(saved.actions, existing.actions);
+  assert.deepEqual(saved.rules, existing.rules);
+  assert.deepEqual(
+    saved.campaigns[0].npcs.find((npc) => npc.id === npcWithStats.id).stats.equipment,
+    creatureEquipment,
+  );
+  assert.deepEqual(
+    saved.monsters.find((monster) => monster.id === "monster-1").equipment,
+    creatureEquipment,
+  );
+  assert.deepEqual(
+    saved.campaigns[0].activeBattles[0].participants[1].monster.equipment,
+    creatureEquipment,
+  );
+  assert.equal(saved.gear.find((entry) => entry.id === "weapon-1").profileImageId, imageId);
   assert.deepEqual(
     saved.monsters.find((monster) => monster.id === "monster-1").notes,
     existing.monsters.find((monster) => monster.id === "monster-1").notes,
@@ -327,6 +440,16 @@ test("upgrades existing campaigns and persists NPCs and nested locations", () =>
     imageId,
   );
   const versionDatabase = new DatabaseSync(database.databaseFile);
-  assert.equal(versionDatabase.prepare("PRAGMA user_version").get().user_version, 10);
+  const savedMonsterJson = versionDatabase
+    .prepare("SELECT data_json FROM monsters WHERE id = 'monster-old'")
+    .get().data_json;
+  assert.equal(typeof JSON.parse(savedMonsterJson).speed, "number");
+  assert.equal(JSON.parse(savedMonsterJson).proficiencyBonus, 4);
+  const savedNpcJson = versionDatabase
+    .prepare("SELECT stats_json FROM campaign_npcs WHERE id = 'npc-old'")
+    .get().stats_json;
+  assert.equal(typeof JSON.parse(savedNpcJson).speed, "number");
+  assert.equal(JSON.parse(savedNpcJson).proficiencyBonus, 8);
+  assert.equal(versionDatabase.prepare("PRAGMA user_version").get().user_version, 11);
   versionDatabase.close();
 });

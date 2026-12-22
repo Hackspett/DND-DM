@@ -17,6 +17,8 @@ const resourceKinds: { type: ResourceType; label: string }[] = [
   { type: "item", label: "Item" },
   { type: "gear", label: "Gear" },
   { type: "effect", label: "Effect" },
+  { type: "action", label: "Action" },
+  { type: "rule", label: "Rule" },
 ];
 
 interface ResourceNotesProps {

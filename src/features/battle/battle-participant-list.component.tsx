@@ -3,7 +3,7 @@ import AppButton from "../../shared/app-button.component";
 import { canCastMonsterSpell, spellUsageLabel } from "../../shared/spells.utils";
 import ProfileAvatar from "../../shared/profile-avatar.component";
 import CreatureStatBlock from "../../shared/creature-stat-block.component";
-import type { ActiveBattle } from "../../workspace.types";
+import type { ActiveBattle, GearEntry } from "../../workspace.types";
 import BattleNumberInput from "./battle-number-input.component";
 import {
   formatMovementInSquares,
@@ -14,11 +14,13 @@ import {
 
 export default function BattleParticipantList({
   battle,
+  gear,
   onUpdateEnemyHitPoints,
   onUpdateEnemySpellSlots,
   onCastEnemySpell,
 }: {
   battle: ActiveBattle;
+  gear: GearEntry[];
   onUpdateEnemyHitPoints: (participantId: string, currentHitPoints: number) => void;
   onUpdateEnemySpellSlots: (participantId: string, level: number, remaining: number) => void;
   onCastEnemySpell: (participantId: string, spellId: string) => void;
@@ -49,6 +51,7 @@ export default function BattleParticipantList({
                     <ProfileAvatar
                       name={participant.monster.name}
                       imageId={participant.monster.profileImageId}
+                      kind="monster"
                     />
                     <span className="turn-name">
                       <strong>{participant.name}</strong>
@@ -143,13 +146,12 @@ export default function BattleParticipantList({
                     <section className="enemy-stat-block">
                       <h3>Stat block</h3>
                       <CreatureStatBlock
-                        stats={{
-                          ...participant.monster,
-                          speed: formatMovementInSquares(participant.monster.speed),
-                        }}
+                        stats={participant.monster}
+                        gear={gear}
                         spellSlots={participant.monster.spellSlots}
                         spells={participant.monster.spells}
                         speedLabel="Speed (5-ft squares)"
+                        speedValue={formatMovementInSquares(participant.monster.speed)}
                       />
                     </section>
                   </Accordion.Panel>

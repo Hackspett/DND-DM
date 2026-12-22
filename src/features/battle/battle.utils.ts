@@ -8,9 +8,8 @@ import type {
   TurnParticipant,
 } from "../../workspace.types";
 
-export function abilityModifier(score: number): number {
-  return Math.floor((score - 10) / 2);
-}
+import { abilityModifier } from "../../shared/creature-stats.utils";
+export { abilityModifier };
 
 export function rollEnemyInitiative(
   dexterityScore: number,
@@ -69,12 +68,9 @@ export function formatModifier(value: number): string {
   return value >= 0 ? `+${value}` : `${value}`;
 }
 
-export function formatMovementInSquares(speed: string): string {
-  return speed.replace(/\b(\d+(?:\.\d+)?)\s*(?:ft\.?|feet)(?![a-z])/gi, (_, feet: string) => {
-    const squares = Number(feet) / 5;
-    const formattedSquares = Number(squares.toFixed(2)).toString();
-    return `${formattedSquares} ${formattedSquares === "1" ? "square" : "squares"}`;
-  });
+export function formatMovementInSquares(speed: number): string {
+  const formattedSquares = Number((speed / 5).toFixed(2)).toString();
+  return `${formattedSquares} ${formattedSquares === "1" ? "square" : "squares"}`;
 }
 
 export function spellLevelLabel(level: number): string {

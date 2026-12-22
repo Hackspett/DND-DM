@@ -4,6 +4,11 @@ import {
   type ActiveBattleParticipant,
   type Campaign,
   type CompendiumEntry,
+  type CompendiumAction,
+  type CompendiumRule,
+  type CreatureFreeAction,
+  type CreatureEquipment,
+  type CreatureActionEntry,
   type CreatureStats,
   type DailySpellPoolTracker,
   type IndividualDailySpellTracker,
@@ -19,7 +24,7 @@ import {
   type SpellSlotTracker,
   type WorkspaceData,
 } from "./workspace.types.js";
-import { isResourceNotes } from "./shared/resource-notes.utils.js";
+import { isResourceLink, isResourceNotes } from "./shared/resource-notes.utils.js";
 import { isRecord, isOptionalImageId } from "./validation/primitives.utils.js";
 import { isCurrentBattle } from "./validation/current-battle.schema.js";
 import { isGearEntry } from "./validation/gear.schema.js";
@@ -57,6 +62,59 @@ function isPreparedBattle(value: unknown): value is PreparedBattle {
   );
 }
 
+function isCreatureEquipment(value: unknown): value is CreatureEquipment {
+  return isRecord(value) && typeof value.gearId === "string" && value.gearId.length > 0;
+}
+
+function isCreatureFreeAction(value: unknown): value is CreatureFreeAction {
+  return (
+    isRecord(value) &&
+    (value.id === undefined ||
+      (typeof value.id === "string" && value.id.length > 0)) &&
+    typeof value.name === "string" &&
+    typeof value.description === "string" &&
+    (value.links === undefined ||
+      (Array.isArray(value.links) && value.links.every(isResourceLink)))
+  );
+}
+
+function isCreatureActionEntry(value: unknown): value is CreatureActionEntry {
+  if (!isRecord(value) || !isRecord(value.damage)) return false;
+  if (!Array.isArray(value.damage.dice) || value.damage.dice.length === 0) return false;
+  const validDice = value.damage.dice.every((term) =>
+    isRecord(term) &&
+    typeof term.count === "number" &&
+    Number.isInteger(term.count) &&
+    term.count > 0 &&
+    typeof term.die === "string" &&
+    ["d4", "d6", "d8", "d10", "d12", "d20", "d100"].includes(term.die),
+  );
+  return (
+    validDice &&
+    typeof value.name === "string" &&
+    typeof value.attackBonus === "number" &&
+    Number.isInteger(value.attackBonus) &&
+    typeof value.damage.modifier === "number" &&
+    Number.isInteger(value.damage.modifier) &&
+    typeof value.damageType === "string" &&
+    (value.id === undefined ||
+      (typeof value.id === "string" && value.id.length > 0)) &&
+    (value.reach === undefined ||
+      (typeof value.reach === "number" &&
+        Number.isInteger(value.reach) &&
+        value.reach >= 0)) &&
+    (typeof value.range === "string" ||
+      (isRecord(value.range) &&
+        typeof value.range.normal === "number" &&
+        Number.isInteger(value.range.normal) &&
+        value.range.normal >= 0 &&
+        typeof value.range.long === "number" &&
+        Number.isInteger(value.range.long) &&
+        value.range.long >= 0)) &&
+    ["Melee", "Ranged", "Melee or Ranged"].includes(String(value.attackType))
+  );
+}
+
 function isCreatureStats(value: unknown): value is CreatureStats {
   if (!isRecord(value) || !isRecord(value.abilityScores)) return false;
   const abilityScores = value.abilityScores;
@@ -66,7 +124,6 @@ function isCreatureStats(value: unknown): value is CreatureStats {
     "creatureType",
     "alignment",
     "hitDice",
-    "speed",
     "savingThrows",
     "skills",
     "damageVulnerabilities",
@@ -82,14 +139,34 @@ function isCreatureStats(value: unknown): value is CreatureStats {
     "reactions",
     "legendaryActions",
   ];
-  const numberFields = ["armorClass", "hitPoints", "proficiencyBonus"];
+  const numberFields = ["armorClass", "hitPoints", "speed", "proficiencyBonus"];
 
   return (
     stringFields.every((field) => typeof value[field] === "string") &&
     numberFields.every((field) => typeof value[field] === "number") &&
+    (value.equipment === undefined ||
+      (Array.isArray(value.equipment) &&
+        value.equipment.every(isCreatureEquipment) &&
+        new Set(value.equipment.map((item) => item.gearId)).size ===
+          value.equipment.length)) &&
+    (value.actionEntries === undefined ||
+      (Array.isArray(value.actionEntries) &&
+        value.actionEntries.every(isCreatureActionEntry))) &&
+    (value.bonusActionEntries === undefined ||
+      (Array.isArray(value.bonusActionEntries) &&
+        value.bonusActionEntries.every(isCreatureActionEntry))) &&
+    (value.freeActions === undefined ||
+      (Array.isArray(value.freeActions) &&
+        value.freeActions.every(isCreatureFreeAction))) &&
+    (value.bonusFreeActions === undefined ||
+      (Array.isArray(value.bonusFreeActions) &&
+        value.bonusFreeActions.every(isCreatureFreeAction))) &&
     typeof value.hitPoints === "number" &&
     Number.isInteger(value.hitPoints) &&
     value.hitPoints > 0 &&
+    typeof value.speed === "number" &&
+    Number.isFinite(value.speed) &&
+    value.speed >= 0 &&
     ABILITIES.every((ability) => typeof abilityScores[ability] === "number")
   );
 }
@@ -150,9 +227,7 @@ function isMonsterSpell(value: unknown): value is MonsterSpell {
   return (
     isRecord(value) &&
     typeof value.id === "string" &&
-    value.id.length > 0 &&
     typeof value.name === "string" &&
-    value.name.trim().length > 0 &&
     isMonsterSpellUsage(value.usage)
   );
 }
@@ -360,11 +435,39 @@ function isCompendiumEntry(value: unknown): value is CompendiumEntry {
     isRecord(value) &&
     typeof value.id === "string" &&
     typeof value.name === "string" &&
+    (value.profileImageId === undefined || isOptionalImageId(value.profileImageId)) &&
     isResourceNotes(value.notes)
   );
 }
 
+function isCompendiumAction(value: unknown): value is CompendiumAction {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    value.id.length > 0 &&
+    typeof value.name === "string" &&
+    value.name.trim().length > 0 &&
+    (value.sourceMonsterId === undefined ||
+      (typeof value.sourceMonsterId === "string" &&
+        value.sourceMonsterId.length > 0)) &&
+    (value.sourceMonsterName === undefined ||
+      typeof value.sourceMonsterName === "string") &&
+    (value.kind === "free"
+      ? isCreatureFreeAction(value)
+      : value.kind === "attack" && isCreatureActionEntry(value))
+  );
+}
 
+function isCompendiumRule(value: unknown): value is CompendiumRule {
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    value.id.length > 0 &&
+    typeof value.name === "string" &&
+    value.name.trim().length > 0 &&
+    typeof value.content === "string"
+  );
+}
 
 export function isWorkspaceData(value: unknown): value is WorkspaceData {
   if (!(
@@ -378,7 +481,15 @@ export function isWorkspaceData(value: unknown): value is WorkspaceData {
     Array.isArray(value.gear) &&
     value.gear.every(isGearEntry) &&
     Array.isArray(value.effects) &&
-    value.effects.every(isCompendiumEntry)
+    value.effects.every(isCompendiumEntry) &&
+    (value.actions === undefined ||
+      (Array.isArray(value.actions) &&
+        value.actions.every(isCompendiumAction) &&
+        new Set(value.actions.map((action) => action.id)).size === value.actions.length)) &&
+    (value.rules === undefined ||
+      (Array.isArray(value.rules) &&
+        value.rules.every(isCompendiumRule) &&
+        new Set(value.rules.map((rule) => rule.id)).size === value.rules.length))
   )) {
     return false;
   }

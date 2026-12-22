@@ -2,16 +2,23 @@ import type { Dispatch, SetStateAction } from "react";
 import AppButton from "../../shared/app-button.component";
 import BattlePage from "../battle/battle-page.component";
 import type { createBattleActions } from "../battle/battle.actions";
+import dragonIcon from "../../public/dragonblue.webp";
 import CampaignsPage from "../campaigns/campaigns-page.component";
 import type { createCampaignActions } from "../campaigns/campaigns.actions";
 import CompendiumPage from "../compendium/compendium-page.component";
 import type { createCompendiumActions } from "../compendium/compendium.actions";
 import OverviewPage from "../overview/overview-page.component";
 import type {
+  CampaignSection,
+  CompendiumSection,
+} from "../../app-routing.utils";
+import type {
   ActiveBattle,
   AppPage,
   Campaign,
+  CompendiumAction,
   CompendiumEntry,
+  CompendiumRule,
   CurrentBattle,
   GearEntry,
   Monster,
@@ -33,6 +40,8 @@ interface WorkspaceShellProps {
   items: CompendiumEntry[];
   gear: GearEntry[];
   effects: CompendiumEntry[];
+  actions: CompendiumAction[];
+  rules: CompendiumRule[];
   currentBattle: CurrentBattle | null;
   saveCurrentBattle: (battle: CurrentBattle | null) => void;
   selectedCampaignId: string;
@@ -41,6 +50,10 @@ interface WorkspaceShellProps {
   setActivePage: Dispatch<SetStateAction<AppPage>>;
   setSelectedCampaignId: Dispatch<SetStateAction<string>>;
   setSelectedActiveBattleId: Dispatch<SetStateAction<string>>;
+  campaignSection: CampaignSection;
+  setCampaignSection: Dispatch<SetStateAction<CampaignSection>>;
+  compendiumSection: CompendiumSection;
+  setCompendiumSection: Dispatch<SetStateAction<CompendiumSection>>;
   resources: ResourceOption[];
   resourceNavigation: ResourceNavigation | null;
   isSaving: boolean;
@@ -59,6 +72,8 @@ export default function WorkspaceShell({
   items,
   gear,
   effects,
+  actions,
+  rules,
   currentBattle,
   saveCurrentBattle,
   selectedCampaignId,
@@ -67,6 +82,10 @@ export default function WorkspaceShell({
   setActivePage,
   setSelectedCampaignId,
   setSelectedActiveBattleId,
+  campaignSection,
+  setCampaignSection,
+  compendiumSection,
+  setCompendiumSection,
   resources,
   resourceNavigation,
   isSaving,
@@ -103,6 +122,10 @@ export default function WorkspaceShell({
     deleteCompendiumEntry,
     saveGearEntry,
     deleteGearEntry,
+    saveCompendiumAction,
+    deleteCompendiumAction,
+    saveCompendiumRule,
+    deleteCompendiumRule,
   } = compendiumActions;
   const {
     savePreparedBattle,
@@ -115,8 +138,8 @@ export default function WorkspaceShell({
     <div className="app-shell">
       <aside className="sidebar">
         <AppButton className="brand" type="button" onClick={() => setActivePage("Overview")}>
-          <span className="brand-mark">✳</span>
-          <span>hearthside</span>
+          <img className="brand-icon" src={dragonIcon} alt="" />
+          <span>Dungeon Manager</span>
         </AppButton>
 
         <div className="sidebar-label">YOUR TABLE</div>
@@ -163,7 +186,10 @@ export default function WorkspaceShell({
         <div className="sidebar-campaign">
           <div className="sidebar-label">CAMPAIGNS</div>
           {orderedCampaigns.length === 0 ? (
-            <AppButton className="campaign-add-link" type="button" onClick={() => setActivePage("Campaigns")}>
+            <AppButton className="campaign-add-link" type="button" onClick={() => {
+              setCampaignSection("players");
+              setActivePage("Campaigns");
+            }}>
               ＋ Add a campaign
             </AppButton>
           ) : (
@@ -175,6 +201,7 @@ export default function WorkspaceShell({
                   key={campaign.id}
                   onClick={() => {
                     setSelectedCampaignId(campaign.id);
+                    setCampaignSection("players");
                     setActivePage("Campaigns");
                   }}
                 >
@@ -186,7 +213,10 @@ export default function WorkspaceShell({
                 </AppButton>
               ))}
               {orderedCampaigns.length > 4 && (
-                <AppButton className="campaign-more" type="button" onClick={() => setActivePage("Campaigns")}>
+                <AppButton className="campaign-more" type="button" onClick={() => {
+                  setCampaignSection("players");
+                  setActivePage("Campaigns");
+                }}>
                   +{orderedCampaigns.length - 4} more campaigns
                 </AppButton>
               )}
@@ -194,29 +224,10 @@ export default function WorkspaceShell({
           )}
         </div>
 
-        <div className="sidebar-bottom">
-          <div className="avatar">DM</div>
-          <div className="profile-copy">
-            <strong>Dungeon Master</strong>
-            <small>Saved in this browser</small>
-          </div>
-        </div>
       </aside>
 
       <main className="main-content">
         <header className="topbar">
-          <div className="breadcrumb">
-            <span>{selectedCampaign?.name ?? "Your workspace"}</span>
-            <span className="breadcrumb-divider">/</span>
-            <strong>
-              {activePage === "Current Battle"
-                ? activeBattles.find(({ campaign, battle }) =>
-                    campaign.id === selectedCampaignId &&
-                    battle.id === selectedActiveBattleId,
-                  )?.battle.name ?? "Current Battle"
-                : activePage}
-            </strong>
-          </div>
           <span className="local-badge"><span /> {isSaving ? "Saving to SQLite" : "Saved on this device"}</span>
         </header>
 
@@ -234,16 +245,21 @@ export default function WorkspaceShell({
             <OverviewPage
               campaigns={orderedCampaigns}
               totalPlayers={totalPlayers}
-              compendiumCount={monsters.length + items.length + gear.length + effects.length}
+              compendiumCount={monsters.length + items.length + gear.length + effects.length + actions.length + rules.length}
               onNavigate={setActivePage}
             />
           )}
           {activePage === "Campaigns" && (
             <CampaignsPage
               campaigns={orderedCampaigns}
+              gear={gear}
+              monsters={monsters}
+              actions={actions}
               resources={resources}
               selectedCampaignId={selectedCampaignId}
               onSelectCampaign={setSelectedCampaignId}
+              campaignSection={campaignSection}
+              onChangeCampaignSection={setCampaignSection}
               onCreateCampaign={createCampaign}
               onAddPlayer={addPlayer}
               onRemovePlayer={removePlayer}
@@ -265,6 +281,10 @@ export default function WorkspaceShell({
               items={items}
               gear={gear}
               effects={effects}
+              actions={actions}
+              rules={rules}
+              category={compendiumSection}
+              onChangeCategory={setCompendiumSection}
               resources={resources}
               onSaveMonster={saveMonster}
               onDeleteMonster={deleteMonster}
@@ -272,6 +292,10 @@ export default function WorkspaceShell({
               onDeleteEntry={deleteCompendiumEntry}
               onSaveGear={saveGearEntry}
               onDeleteGear={deleteGearEntry}
+              onSaveAction={saveCompendiumAction}
+              onDeleteAction={deleteCompendiumAction}
+              onSaveRule={saveCompendiumRule}
+              onDeleteRule={deleteCompendiumRule}
               resourceNavigation={resourceNavigation}
               onOpenResource={openResource}
               onFinishResourceNavigation={finishResourceNavigation}
@@ -282,6 +306,7 @@ export default function WorkspaceShell({
               mode={activePage === "Battles" ? "creator" : "current"}
               campaigns={orderedCampaigns}
               monsters={monsters}
+              gear={gear}
               selectedCampaignId={selectedCampaignId}
               selectedActiveBattleId={selectedActiveBattleId}
               currentBattle={currentBattle}
